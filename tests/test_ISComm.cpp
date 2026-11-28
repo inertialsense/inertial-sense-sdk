@@ -1,3 +1,16 @@
+/**
+ * @file test_ISComm.cpp
+ * @brief Unit tests for ISComm: packet encoding, stream parsing and the per-protocol parsers.
+ *
+ * Most tests generate a mixed stream of ISB, NMEA, u-blox, RTCM3 and Sony packets, send it through a
+ * test port and check that every packet comes back framed and nothing is lost, including when the stream
+ * is segmented, truncated or interleaved with garbage. Others pin particular behaviour: the get-data
+ * request flags, the receive buffer's guard bytes, and NovAtel framing on frames recorded from a receiver.
+ *
+ * @author Walt Johnson on 2023-10-03
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <deque>
 #include <vector>
 
@@ -2171,4 +2184,148 @@ TEST(ISComm, ParseAfterFullBufferFlushStillFindsPackets)
     b.expectGuardIntact();
     EXPECT_EQ(isb, 5);
     EXPECT_EQ(ubxCount, 5);
+}
+
+// ---- NovAtel binary framing -----------------------------------------------------------------------
+
+namespace {
+
+/** A receiver's binary response (message 1, response bit set, sequence 5) to a LOG command: "OK". */
+const uint8_t kNovatelResponse[] = {
+    0xaa, 0x44, 0x12, 0x1c, 0x01, 0x00, 0x80, 0xa0, 0x06, 0x00, 0x05, 0x00, 0x00, 0xb4, 0x8e, 0x09,
+    0x84, 0xcb, 0x3d, 0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+    0x4f, 0x4b, 0xb5, 0x2a, 0xc6, 0x0e,
+};
+
+/** A log from the same receiver: message 492, a 12-byte body. */
+const uint8_t kNovatelLog[] = {
+    0xaa, 0x44, 0x12, 0x1c, 0xec, 0x01, 0x00, 0xa0, 0x0c, 0x00, 0x00, 0x00, 0x80, 0xb4, 0x8e, 0x09,
+    0x08, 0xce, 0x3d, 0x23, 0x00, 0x00, 0x00, 0x02, 0x3f, 0xbd, 0x2a, 0x47, 0x8e, 0x09, 0x00, 0x00,
+    0x08, 0xce, 0x3d, 0x23, 0xb4, 0x00, 0x00, 0x00, 0xd3, 0xbc, 0x2b, 0xa6,
+};
+
+/** An is_comm_instance_t with only the NovAtel parser enabled. */
+struct NovatelComm
+{
+    uint8_t buf[MAX_MSG_SIZE];
+    is_comm_instance_t comm;
+
+    /**
+     * Initialises the instance with only the NovAtel parser enabled, or with no parser at all.
+     *
+     * The initial parse-error suppression is cleared, so the first bad byte is reported.
+     *
+     * @param enable  true to enable the NovAtel parser, false to leave every parser off
+     */
+    explicit NovatelComm(bool enable = true)
+    {
+        is_comm_init(&comm, buf, sizeof(buf), NULL);
+        comm.cb.protocolMask = enable ? ENABLE_PROTOCOL_NOVATEL : 0;
+        comm.rxErrorState = 0;
+    }
+
+    /**
+     * Feeds bytes to the parser one at a time and collects what it reports.
+     *
+     * @param data  the bytes
+     * @param size  the number of bytes
+     * @return every result other than _PTYPE_NONE, in the order the parser reported them
+     */
+    std::vector<protocol_type_t> feed(const uint8_t* data, size_t size)
+    {
+        std::vector<protocol_type_t> found;
+        for (size_t i = 0; i < size; i++)
+        {
+            protocol_type_t t = is_comm_parse_byte(&comm, data[i]);
+            if (t != _PTYPE_NONE)
+                found.push_back(t);
+        }
+        return found;
+    }
+};
+
+}  // namespace
+
+/** A frame is handed on whole, header included, with its message ID; a response frames the same way as a log. */
+TEST(ISComm, novatel_frames_log_and_response)
+{
+    NovatelComm n;
+
+    auto found = n.feed(kNovatelResponse, sizeof(kNovatelResponse));
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_EQ(found[0], _PTYPE_NOVATEL);
+    EXPECT_EQ(n.comm.rxPkt.id, 1);
+    EXPECT_EQ(n.comm.rxPkt.data.size, sizeof(kNovatelResponse));
+    EXPECT_EQ(0, memcmp(n.comm.rxPkt.data.ptr, kNovatelResponse, sizeof(kNovatelResponse)));
+
+    found = n.feed(kNovatelLog, sizeof(kNovatelLog));
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_EQ(found[0], _PTYPE_NOVATEL);
+    EXPECT_EQ(n.comm.rxPkt.id, 492);
+    EXPECT_EQ(n.comm.rxPkt.data.size, sizeof(kNovatelLog));
+    EXPECT_EQ(0, memcmp(n.comm.rxPkt.data.ptr, kNovatelLog, sizeof(kNovatelLog)));
+}
+
+/** A corrupted frame is a parse error, and the frame after it is still found. */
+TEST(ISComm, novatel_bad_crc_is_rejected_and_parsing_recovers)
+{
+    NovatelComm n;
+    std::vector<uint8_t> bad(kNovatelLog, kNovatelLog + sizeof(kNovatelLog));
+    bad[30] ^= 0x01;    // a body byte
+
+    auto found = n.feed(bad.data(), bad.size());
+    ASSERT_FALSE(found.empty());
+    EXPECT_EQ(found.front(), _PTYPE_PARSE_ERROR);
+    for (protocol_type_t t : found)
+        EXPECT_NE(t, _PTYPE_NOVATEL);
+
+    found = n.feed(kNovatelResponse, sizeof(kNovatelResponse));
+    ASSERT_FALSE(found.empty());
+    EXPECT_EQ(found.back(), _PTYPE_NOVATEL);
+    EXPECT_EQ(n.comm.rxPkt.id, 1);
+}
+
+/**
+ * A length that would exceed MAX_MSG_SIZE_NOVATEL is rejected as soon as it is read, without waiting for
+ * that many bytes, including a 16-bit message length that would wrap the parser's frame size.
+ */
+TEST(ISComm, novatel_oversize_length_is_rejected_at_once)
+{
+    for (uint16_t length : { (uint16_t)(MAX_MSG_SIZE_NOVATEL - 28 - 4 + 1), (uint16_t)0xFFF0 })
+    {
+        NovatelComm n;
+        std::vector<uint8_t> hdr(kNovatelLog, kNovatelLog + 28);
+        hdr[8] = (uint8_t)(length & 0xFF);
+        hdr[9] = (uint8_t)(length >> 8);
+
+        auto found = n.feed(hdr.data(), 10);    // through the message length
+        ASSERT_EQ(found.size(), 1u) << "length " << length;
+        EXPECT_EQ(found[0], _PTYPE_PARSE_ERROR);
+
+        found = n.feed(kNovatelLog, sizeof(kNovatelLog));
+        ASSERT_FALSE(found.empty());
+        EXPECT_EQ(found.back(), _PTYPE_NOVATEL) << "length " << length;
+    }
+}
+
+/** A frame preceded by stray bytes, and a bad second or third sync byte, do not stop the next frame. */
+TEST(ISComm, novatel_resyncs_after_false_preamble)
+{
+    NovatelComm n;
+    const uint8_t noise[] = { 0x00, 0xAA, 0x00, 0xAA, 0x44, 0x13, 0x55 };
+    n.feed(noise, sizeof(noise));
+
+    auto found = n.feed(kNovatelLog, sizeof(kNovatelLog));
+    ASSERT_FALSE(found.empty());
+    EXPECT_EQ(found.back(), _PTYPE_NOVATEL);
+    EXPECT_EQ(n.comm.rxPkt.id, 492);
+}
+
+/** With ENABLE_PROTOCOL_NOVATEL clear, NovAtel frames are not parsed. */
+TEST(ISComm, novatel_parser_off_unless_enabled)
+{
+    NovatelComm n(false);
+    auto found = n.feed(kNovatelLog, sizeof(kNovatelLog));
+    for (protocol_type_t t : found)
+        EXPECT_NE(t, _PTYPE_NOVATEL);
 }

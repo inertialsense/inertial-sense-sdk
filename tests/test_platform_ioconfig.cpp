@@ -17,6 +17,9 @@
  * they cover Ser0/Ser2 sourcing, mixed sourcing, a non-zero ioConfig2 and CAN.
  *
  * No hardware, no ports -- rendering is pure computation.
+ *
+ * @author Kyle Mallory on 2026-09-04
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
@@ -102,12 +105,12 @@ TEST(platform_ioconfig, GnssGroupsRenderWholeGroup) {
 }
 
 TEST(platform_ioconfig, UnknownEnumValuesRenderNumerically) {
-    // Neither 1 nor 2 is a defined GNSS source, and types at/after 6 are undefined. Rendering the
-    // raw value keeps an unexpected configuration visible instead of silently dropping it.
+    // Neither 1 nor 2 is a defined GNSS source, and type 7 is undefined. Rendering the raw value keeps
+    // an unexpected configuration visible instead of silently dropping it.
     uint32_t io = 0x026D2040;
-    SET_IO_CFG_GNSS1_TYPE(io, 6);
+    SET_IO_CFG_GNSS1_TYPE(io, 7);
     SET_IO_CFG_GNSS1_SOURCE(io, 2);
-    EXPECT_EQ("GNSS1=T6@S2 PPS1=G15", utils::ioConfigDescription(io, 0x00, 0x00760705));
+    EXPECT_EQ("GNSS1=T7@S2 PPS1=G15", utils::ioConfigDescription(io, 0x00, 0x00760705));
 }
 
 TEST(platform_ioconfig, SpiSuppressesG6G7) {
