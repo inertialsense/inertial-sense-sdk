@@ -639,9 +639,10 @@ enum eIsHardwareType
     IS_HDW_GNSS_SONY            = IS_HDW_TYPE_PERIPHERAL + 2,  //!< Sony CXD5610 GNSS receiver
     IS_HDW_GNSS_SEPTENTRIO      = IS_HDW_TYPE_PERIPHERAL + 3,  //!< Septentrio GNSS receiver
     IS_HDW_GNSS_STM_TESSIO      = IS_HDW_TYPE_PERIPHERAL + 4,  //!< STM Tessio GNSS receiver
+    IS_HDW_GNSS_NOVATEL         = IS_HDW_TYPE_PERIPHERAL + 5,  //!< NovAtel GNSS receiver (OEM7, OEM8)
 
     IS_HARDWARE_TYPE_COUNT      = 5,  //!< Count of non-peripheral hardware types. Keep last non-peripheral
-    IS_HDW_GNSS_TYPE_COUNT      = 4   //!< Number of entries in g_isGnssHardwareNames (IS_HDW_GNSS_UBLOX..STM_TESSIO)
+    IS_HDW_GNSS_TYPE_COUNT      = 5   //!< Number of entries in g_isGnssHardwareNames (IS_HDW_GNSS_UBLOX..NOVATEL)
 };
 
 typedef uint16_t is_hardware_t;
