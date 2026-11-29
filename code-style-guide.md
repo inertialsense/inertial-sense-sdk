@@ -56,12 +56,22 @@ You **MUST NOT** use:
 
 ### 2.3 Preceding blocks — `/** */`
 
-Every line begins with ` * `. Start with a one-line brief; a blank line separates the
-brief from the detailed description (or use `@brief` explicitly).
+Every line begins with ` * `. Start with a one-sentence purpose; a blank line separates
+it from the detailed description (or use `@brief` explicitly).
+
+A function's block **MUST** contain:
+
+- a one-sentence purpose;
+- a description of how the function is used (who calls it, when, preconditions) and of
+  the implementation detail a reader of the body needs;
+- an `@param` for **every** named parameter, with its exact name (an inline `@p` does
+  not count);
+- an `@return`, or one `@retval` per value, for every function that returns a value.
+  Constructors and destructors have none.
 
 ```cpp
 /**
- * Enable or disable a known relay host.
+ * Enables or disables a known relay host.
  *
  * Disabled hosts remain listed by getRelayHosts() but contribute no ports. Enabling
  * spawns the SSE worker; disabling tears it down and evicts the host's ports.
@@ -69,15 +79,41 @@ brief from the detailed description (or use `@brief` explicitly).
  * @param url      canonical or raw relay URL (normalized internally)
  * @param enabled  true to start contributing ports, false to stop
  */
-void setRelayHostEnabled(const std::string& url, bool enabled);
+void PortManager::setRelayHostEnabled(const std::string& url, bool enabled)
+{
+    ...
+}
 ```
 
-Single-line briefs are fine for simple members/functions:
+A single-line `/** … */` is allowed **only** for a function that takes no parameters and
+returns `void`:
 
 ```cpp
-/** Returns the number of ports currently managed. */
-size_t getPortCount() const;
+/** Closes every port and forgets the relay hosts. */
+void PortManager::clear()
 ```
+
+Anything else gets the full block, however short the function:
+
+```cpp
+/**
+ * Returns the number of ports currently managed.
+ *
+ * @return the count, relay ports included
+ */
+size_t PortManager::getPortCount() const
+```
+
+**Where a function is documented.** A function is documented **once, at its definition**,
+so the contract is read beside the code that implements it:
+
+- A function defined in a `.c`/`.cpp` file is documented there. Its declaration in the
+  header carries **no** block.
+- A function defined in a header (inline functions, templates, in-class bodies) is
+  documented in the header.
+- A declaration with no body in the project — a pure virtual, a callback or
+  function-pointer member, a function the platform implements — is documented at the
+  declaration.
 
 ### 2.4 Trailing member / enumerator / parameter docs — `//!<`
 
@@ -108,18 +144,31 @@ form in the function's preceding block (2.3) is preferred for readability.
 
 ### 2.5 File headers
 
-Every translation unit and header **MUST** open with a file block. `@file` and
-`@brief` document the file itself, so they live in a preceding `/** */` block:
+Every translation unit and header **MUST** open with a file block, before the include
+guard and the includes. `@file` and `@brief` document the file itself, so they live in a
+preceding `/** */` block:
 
 ```cpp
 /**
  * @file RelayPortFactory.h
  * @brief Discovers IS device ports through remote HTTP-based relay hosts.
  *
- * @author <name> on <date>
- * @copyright Copyright (c) <year> Inertial Sense, Inc. All rights reserved.
+ * <The file's role in the larger design, and why it matters, for an engineer new to it.>
+ *
+ * <How it fits with its neighbours: who uses it, what it relies on and owns, its
+ * constraints (threading, memory, targets), and where to look next.>
+ *
+ * @author <author of the file's first commit> on <date of that commit>
+ * @copyright Copyright (c) <first-year>-<current-year> Inertial Sense, Inc. All rights reserved.
  */
 ```
+
+- The description is one to three paragraphs about the file **as a unit**, in the present
+  tense. It is not a list of the file's functions.
+- `@author` and the date come from the file's first commit (or that of the code it was
+  moved from). The copyright runs from that year to the current year; a single year when
+  they are the same.
+- Touching a file brings its block up to this form and its copyright end year up to date.
 
 ### 2.6 Common commands
 
@@ -130,13 +179,21 @@ Use `@`-prefixed commands (not `\`). The vocabulary in regular use:
 
 ### 2.7 What to document
 
-- Public API (anything in a header that callers use): **MUST** be documented.
-- Non-obvious private functions, invariants, ownership, threading/locking
-  assumptions, and units: **SHOULD** be documented.
-- When you change a function's signature, you **MUST** update its doc block in the
-  same change (params added/removed/renamed, return semantics, ownership).
-- Trivial getters/setters and self-evident code: a doc comment is optional; do not
-  add noise that merely restates the signature.
+- **Every function MUST be documented** with the block in 2.3: public, protected,
+  private, `static` and anonymous-namespace functions alike, test fixtures, helpers and
+  fakes included. Only `TEST`/`TEST_F` bodies, lambdas and `= default`/`= delete`
+  declarations are exempt. "Trivial" is not an exemption: a short function still gets a
+  purpose, its parameters and its return.
+- Every class, struct and enum **MUST** have a preceding block; every member variable and
+  enumerator **MUST** have a trailing `//!<` or a preceding block.
+- Invariants, ownership, threading/locking assumptions and units **MUST** be stated
+  where they apply.
+- When you change a function — its signature or its behaviour — you **MUST** update its
+  block in the same change. `@param` names must match the parameters.
+- Proportion still matters: a short function's block is short. Say what a reader needs,
+  not a restatement of the signature.
+- Check documentation mechanically, not by eye: a search for forbidden forms says nothing
+  about whether a block exists or is complete.
 
 ---
 
