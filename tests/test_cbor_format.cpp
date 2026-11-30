@@ -308,6 +308,19 @@ TEST(CborFormat, DiagnosticNotationNamesStatusErrKeysAndCapabilities)
               "CAPABILITIES(32764): {CONFIG_INS(259): [rotation(0)]}}");
 }
 
+TEST(CborFormat, DiagnosticNotationNamesNestedKeysWithinTheirMap)
+{
+    Bytes msg = Cbor().map(2)
+                    .u(CBOR_DOMAIN_CONFIG_SYSTEM).map(1).u(CBOR_MSG_ERR_KEYS).arr(2)
+                        .arr(2).u(CBOR_CONFIG_SYSTEM__PLATFORM).u(CBOR_CONFIG_SYSTEM__PLATFORM_TYPE)
+                        .arr(3).u(CBOR_CONFIG_SYSTEM__PLATFORM).u(9).u(0)
+                    .u(CBOR_DOMAIN_CAPABILITIES).map(1).u(CBOR_DOMAIN_CONFIG_PORTS).arr(1).u(CBOR_CONFIG_PORTS__PORT)
+                    .out();
+    EXPECT_EQ(cborToDiag(msg.data(), msg.size()),
+              "{CONFIG_SYSTEM(258): {MSG_ERR_KEYS(0xC009): [[platform(5), type(0)], [platform(5), 9, 0]]}, "
+              "CAPABILITIES(32764): {CONFIG_PORTS(262): [Port(1)]}}");
+}
+
 TEST(CborFormat, DiagnosticNotationOfEveryItemType)
 {
     Bytes msg = Cbor().arr(9).u(1).i(-5).f(0.375f).f(2.0f).t("a\"b").bytes({ 0xDE, 0xAD }).b(true).tag(1).u(7)

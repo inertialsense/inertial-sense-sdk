@@ -305,7 +305,6 @@ bool emptied(const nanocbor_value_t& c)
     return nanocbor_container_indefinite(&c) || nanocbor_container_remaining(&c) == 0;
 }
 
-/** Appends one data item in diagnostic notation; key is the map key the item is the value of (-1 if none) */
 bool diagItem(nanocbor_value_t* it, std::string& out, const Scope& sc, int key, bool names, int listDid);
 
 /** Appends a map key, named when it has a name */
@@ -317,6 +316,68 @@ void diagKey(std::string& out, const Scope& sc, int key, bool names)
     out += n ? std::string(n) + "(" + num + ")" : std::string(num);
 }
 
+/**
+ * Appends a key path from a field-key list in diagnostic notation, naming each key within the map that holds it.
+ *
+ * A path is an array of keys, the first at the root of the DID's field set and each later one within the map the
+ * previous key names, so each component is looked up under its parent rather than DID-wide. A component the registry
+ * does not know, and every component after it, is written as a number.
+ *
+ * @param it     decoder positioned at the path array; advanced past it
+ * @param out    text to append to
+ * @param sc     scope of the list holding the path, used to write any component that is not a key
+ * @param names  true to name the components; false writes numbers only
+ * @param did    the DID whose field keys the path addresses
+ * @return true if the path was well-formed CBOR
+ */
+bool diagPath(nanocbor_value_t* it, std::string& out, const Scope& sc, bool names, int did)
+{
+    nanocbor_value_t c;
+    if (nanocbor_enter_array(it, &c) < 0)
+        return false;
+    out += "[";
+    int parent = names ? CBOR_REGISTRY_NO_PARENT : -2;     // -2: stop naming
+    for (bool first = true; !nanocbor_at_end(&c); first = false)
+    {
+        if (!first)
+            out += ", ";
+        uint64_t u;
+        if (nanocbor_get_type(&c) != NANOCBOR_TYPE_UINT)
+        {
+            if (!diagItem(&c, out, sc, -1, false, -1))
+                return false;
+            parent = -2;
+            continue;
+        }
+        if (nanocbor_get_uint64(&c, &u) < 0)
+            return false;
+        int index = (parent != -2 && u <= 0xFFFF) ? cbor_registry_field_index((uint16_t)did, parent, (uint16_t)u) : -1;
+        const cbor_registry_name_t* f = cbor_registry_field_at((uint16_t)did, index);
+        out += f ? std::string(f->name) + "(" + std::to_string(u) + ")" : std::to_string(u);
+        parent = f ? index : -2;
+    }
+    if (!emptied(c))
+        return false;
+    out += "]";
+    return nanocbor_leave_container(it, &c) >= 0;
+}
+
+/**
+ * Appends a map or an array in diagnostic notation, with its items.
+ *
+ * Map keys are named in the map's scope, and each value is written in the scope of its key. A list of field keys
+ * (MSG_FIELDS, MSG_ERR_KEYS, or a DID's entry in CAPABILITIES) is passed down as listDid, so its keys are named as
+ * fields of that DID: a bare key at the root of the field set, an array element as a path (diagPath()).
+ *
+ * @param it       decoder positioned at the container; advanced past it
+ * @param out      text to append to
+ * @param sc       scope of the container
+ * @param key      the map key the container is the value of, or -1 if none
+ * @param names    true to name keys and values; false writes numbers only
+ * @param isMap    true for a map, false for an array
+ * @param listDid  the DID whose field keys an array lists, or -1 if it is not such a list
+ * @return true if the container was well-formed CBOR
+ */
 bool diagContainer(nanocbor_value_t* it, std::string& out, const Scope& sc, int key, bool names, bool isMap,
                    int listDid)
 {
@@ -360,6 +421,11 @@ bool diagContainer(nanocbor_value_t* it, std::string& out, const Scope& sc, int 
             if (!diagItem(&c, out, cs, k, names, childList))
                 return false;
         }
+        else if (listDid >= 0 && nanocbor_get_type(&c) == NANOCBOR_TYPE_ARR)
+        {
+            if (!diagPath(&c, out, sc, names, listDid))
+                return false;
+        }
         else if (!diagItem(&c, out, sc, key, names, listDid))
             return false;
     }
@@ -369,6 +435,21 @@ bool diagContainer(nanocbor_value_t* it, std::string& out, const Scope& sc, int 
     return nanocbor_leave_container(it, &c) >= 0;
 }
 
+/**
+ * Appends one data item in diagnostic notation.
+ *
+ * Integers are named by the enum or meaning of the key they are the value of; inside a list of field keys (listDid)
+ * an integer is a key at the root of that DID's field set and is named as one. Containers recurse through
+ * diagContainer().
+ *
+ * @param it       decoder positioned at the item; advanced past it
+ * @param out      text to append to
+ * @param sc       scope the item is in
+ * @param key      the map key the item is the value of, or -1 if none
+ * @param names    true to name keys and values; false writes numbers only
+ * @param listDid  the DID whose field keys the enclosing list holds, or -1 if the item is not in such a list
+ * @return true if the item was well-formed CBOR
+ */
 bool diagItem(nanocbor_value_t* it, std::string& out, const Scope& sc, int key, bool names, int listDid)
 {
     char buf[64];
@@ -379,11 +460,13 @@ bool diagItem(nanocbor_value_t* it, std::string& out, const Scope& sc, int key, 
         uint64_t u;
         if (nanocbor_get_uint64(it, &u) < 0)
             return false;
-        const char* fieldName = (names && listDid >= 0 && u <= 0x7FFF) ?
-            cbor_registry_field_name((uint16_t)listDid, (uint16_t)u) : nullptr;
-        if (fieldName)
+        const cbor_registry_name_t* field = (names && listDid >= 0 && u <= 0x7FFF) ?
+            cbor_registry_field_at((uint16_t)listDid,
+                                   cbor_registry_field_index((uint16_t)listDid, CBOR_REGISTRY_NO_PARENT, (uint16_t)u)) :
+            nullptr;
+        if (field)
         {
-            out += std::string(fieldName) + "(" + std::to_string(u) + ")";
+            out += std::string(field->name) + "(" + std::to_string(u) + ")";
             return true;
         }
         std::string t = names ? uintText(sc, key, u) : "";
