@@ -641,8 +641,8 @@ enum eIsHardwareType
     IS_HDW_GNSS_STM_TESSIO      = IS_HDW_TYPE_PERIPHERAL + 4,  //!< STM Tessio GNSS receiver
     IS_HDW_GNSS_NOVATEL         = IS_HDW_TYPE_PERIPHERAL + 5,  //!< NovAtel GNSS receiver (OEM7, OEM8)
 
-    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Count of non-peripheral hardware types. Keep last non-peripheral
-    IS_HDW_GNSS_TYPE_COUNT      = 5   //!< Number of entries in g_isGnssHardwareNames (IS_HDW_GNSS_UBLOX..NOVATEL)
+    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Product types UNKNOWN..GPX (size of g_isHardwareTypeNames); no peripherals
+    IS_HDW_GNSS_TYPE_COUNT      = 5   //!< Peripheral GNSS types UBLOX..NOVATEL, the size of g_isGnssHardwareNames
 };
 
 typedef uint16_t is_hardware_t;
