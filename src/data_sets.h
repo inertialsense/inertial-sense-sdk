@@ -1775,15 +1775,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p3_t;
 
 /**
@@ -1795,15 +1795,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p4_t;
 
 /** (DID_SCOMP) INTERNAL USE ONLY - aliased to sensor_compensation_v1p4_t since
