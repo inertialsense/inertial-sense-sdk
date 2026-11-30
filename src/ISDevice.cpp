@@ -783,6 +783,7 @@ std::string ISDevice::getName(const dev_info_t &devInfo, int flags) {
         case IS_HDW_GNSS_UBLOX: typeName = "UBX"; break;
         case IS_HDW_GNSS_SEPTENTRIO: typeName = "SEP"; break;
         case IS_HDW_GNSS_STM_TESSIO: typeName = "STM"; break;
+        case IS_HDW_GNSS_NOVATEL: typeName = "NOV"; break;
         default: typeName = "\?\?\?"; break;
     }
     if ((devInfo.hardwareType == IS_HDW_GNSS_UBLOX) && (devInfo.hardwareVer[0] != 0)) {

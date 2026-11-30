@@ -153,6 +153,7 @@ TEST(test_utils, hdwIdToString_renders_uins_3_2) {
 TEST(test_utils, hdwIdToString_renders_peripherals) {
     EXPECT_EQ(utils::hdwIdToString(IS_HDW_SONY_CXD5610),  "CXD-5.6");
     EXPECT_EQ(utils::hdwIdToString(IS_HDW_TESSIO_6),      "STM-6.0");
+    EXPECT_EQ(utils::hdwIdToString(ENCODE_HDW_ID(IS_HDW_GNSS_NOVATEL, 7, 0)), "NOV-7.0");
 }
 
 TEST(test_utils, hdwIdToString_unknown_type_renders_question_marks) {

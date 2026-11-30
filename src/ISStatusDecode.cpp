@@ -5,6 +5,7 @@
  * See ISStatusDecode.h.
  *
  * @note D-53 / SN-7919.
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -1318,6 +1319,7 @@ status_field_decode_t buildIoConfigDecode()
             { (uint32_t)IO_CONFIG_GNSS_TYPE_GPX,        "GPX",        "", false },
             { (uint32_t)IO_CONFIG_GNSS_TYPE_SEPTENTRIO, "Septentrio", "", false },
             { (uint32_t)IO_CONFIG_GNSS_TYPE_ISB,        "ISB (host pass-through)", "", false },
+            { (uint32_t)IO_CONFIG_GNSS_TYPE_NOVATEL,    "NovAtel",    "", false },
         };
     };
     {

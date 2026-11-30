@@ -170,6 +170,8 @@ namespace fwUpdate {
 
         TARGET_SEPTENTRIO = 0x130,            //!< Septentrio GNSS receiver
 
+        TARGET_NOVATEL = 0x140,               //!< NovAtel OEM7/OEM8 GNSS receiver
+
         TARGET_MAXNUM,                        //!< sentinel; must be last among assigned target values
         TARGET_UNKNOWN = 0xFFFFFFFF,          //!< target has not been identified / is invalid
     };
