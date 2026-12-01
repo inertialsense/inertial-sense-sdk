@@ -24,6 +24,7 @@ extern "C" {
 #define CBOR_ISB_DID                                 129      //!< the ISB DID that carries every CBOR message (DID_CBOR)
 
 #define RMC_CFG_MAX_PORTS                            6        //!< protocol limit defined by the registry
+#define RMC_CFG_MAX_GROUPS                           16       //!< protocol limit defined by the registry
 
 /** @name Root keys: one per domain */
 /** @{ */
@@ -85,8 +86,12 @@ extern "C" {
 /** @{ */
 #define CBOR_SUB_RATE_PERIOD                         0x9300   //!< SUBSCRIBE: uint32, default set by the protocol
 #define CBOR_SUB_RATE_MULTI                          0x9301   //!< SUBSCRIBE: uint32, default set by the protocol
-#define CBOR_SUB_PORTS                               0x9302   //!< SUBSCRIBE: array of uint8, up to 16, default set by the protocol, reserved
+#define CBOR_SUB_PORTS                               0x9302   //!< SUBSCRIBE: array of uint8, up to 16, default set by the protocol
 #define CBOR_SUB_OPTION_PERSIST                      0x9303   //!< SUBSCRIBE: bool, default false, reserved
+#define CBOR_SUB_RATE_UNIT                           0x9304   //!< SUBSCRIBE: uint8 (sub_rate_unit), default MS
+#define CBOR_SUB_DELIVERY                            0x9305   //!< SUBSCRIBE: uint8 (sub_delivery), default ISB
+#define CBOR_SUB_OFFSET                              0x9306   //!< SUBSCRIBE: uint16, default 0
+#define CBOR_SUB_SIZE                                0x9307   //!< SUBSCRIBE: uint16, default set by the protocol
 /** @} */
 
 /** Registry enum `can_message` */
@@ -195,6 +200,20 @@ typedef enum
     CBOR_PORT_ID_USB = 3,
     CBOR_PORT_ID_SPI = 4,
 } eCborPortId;
+
+/** Registry enum `sub_rate_unit` */
+typedef enum
+{
+    CBOR_SUB_RATE_UNIT_MS = 0,
+    CBOR_SUB_RATE_UNIT_US = 1,
+} eCborSubRateUnit;
+
+/** Registry enum `sub_delivery` */
+typedef enum
+{
+    CBOR_SUB_DELIVERY_ISB = 0,
+    CBOR_SUB_DELIVERY_CBOR = 1,
+} eCborSubDelivery;
 
 /** Registry enum `msg_type` */
 typedef enum
