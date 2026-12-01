@@ -86,10 +86,10 @@ TEST(CborFormat, ALegacyDidNameIsNotADomain)
 
 TEST(CborFormat, GetNestedPathsAndDidKeys)
 {
-    // RMC_STORED: port 0's INS_2 entry, and port 1's preset
-    CborRequest req = request("{RMC_STORED: {0: {DID_INS_2}, 1: {RMC_PRESET}}}", CBOR_MSG_TYPE_GET);
+    // RMC_STORED: the INS_2 entry of port 0, selected by a key path of the port and the DID
+    CborRequest req = request("{RMC_STORED: {0: {5}}}", CBOR_MSG_TYPE_GET);
     ASSERT_EQ(req.entries.size(), 1u);
-    EXPECT_EQ(req.entries[0].second, Cbor().arr(2).arr(2).u(0).u(DID_INS_2).arr(2).u(1).u(CBOR_RMC_STORED__RMC_PRESET).out());
+    EXPECT_EQ(req.entries[0].second, Cbor().arr(1).arr(2).u(0).u(DID_INS_2).out());
 }
 
 TEST(CborFormat, DataEncodesEachFieldAsItsType)
@@ -121,9 +121,12 @@ TEST(CborFormat, DataSetsOneElementFromTheCurrentValues)
 
 TEST(CborFormat, DataWithoutASchemaUsesNamesAndEnums)
 {
-    CborRequest req = request("{RMC_STORED: {0: {RMC_PRESET: INS, DID_INS_2: {SUB_RATE_MULTI: 2}}}}", CBOR_MSG_TYPE_DATA);
+    // an array of groups: ports named by port_id, a preset by name, and a DID by its legacy name
+    CborRequest req = request("{RMC_STORED: [{SUB_PORTS: [USB, SER0], RMC_PRESET: INS, DID_INS_2: {SUB_RATE_MULTI: 2}}]}",
+                              CBOR_MSG_TYPE_DATA);
     ASSERT_EQ(req.entries.size(), 1u);
-    EXPECT_EQ(req.entries[0].second, Cbor().map(1).u(0).map(2).u(CBOR_RMC_STORED__RMC_PRESET).u(CBOR_RMC_PRESET_INS)
+    EXPECT_EQ(req.entries[0].second, Cbor().arr(1).map(3).u(CBOR_SUB_PORTS).arr(2).u(CBOR_PORT_ID_USB).u(CBOR_PORT_ID_SER0)
+                                         .u(CBOR_RMC_STORED__RMC_PRESET).u(CBOR_RMC_PRESET_INS)
                                          .u(DID_INS_2).map(1).u(CBOR_SUB_RATE_MULTI).u(2).out());
 }
 
@@ -176,7 +179,7 @@ TEST(CborFormat, BadInputIsRefusedWithAReason)
               std::string::npos) << "too large for uint32";
     EXPECT_NE(refusal("{CONFIG_INS: {rotation: [1, 2, 3, 4]}}", CBOR_MSG_TYPE_DATA).find("3 elements"),
               std::string::npos);
-    EXPECT_NE(refusal("{RMC_STORED: {0: {RMC_PRESET: NOPE}}}", CBOR_MSG_TYPE_DATA).find("rmc_preset"), std::string::npos);
+    EXPECT_NE(refusal("{RMC_STORED: [{SUB_PORTS: [USB], RMC_PRESET: NOPE}]}", CBOR_MSG_TYPE_DATA).find("rmc_preset"), std::string::npos);
     EXPECT_NE(refusal("{MSG_REQ_ID: 4, CONFIG_INS}", CBOR_MSG_TYPE_GET).find("MSG_REQ_ID"), std::string::npos);
     EXPECT_FALSE(refusal("[CONFIG_INS]", CBOR_MSG_TYPE_GET).empty()) << "a list is not a map";
 }
@@ -360,9 +363,24 @@ TEST(CborFormat, FloatsPrintAtTheirEncodedPrecision)
 
 TEST(CborFormat, IndicesAreNotNamedAsFields)
 {
-    // ROUTE_FILTER rule 0 and RMC_STORED port 0 are indices; the fields inside them are named
-    Bytes msg = Cbor().map(2).u(CBOR_DOMAIN_ROUTE_FILTER).map(1).u(0).map(1).u(CBOR_ROUTE_FILTER__ACTION).u(CBOR_ROUTE_ACTION_DENY)
-                    .u(CBOR_DOMAIN_RMC_STORED).map(1).u(0).map(1).u(CBOR_RMC_STORED__RMC_PRESET).u(CBOR_RMC_PRESET_INS).out();
+    // a ROUTE_FILTER rule's index is a number; the fields inside it are named
+    Bytes msg = Cbor().map(1).u(CBOR_DOMAIN_ROUTE_FILTER).map(1).u(0).map(1).u(CBOR_ROUTE_FILTER__ACTION).u(CBOR_ROUTE_ACTION_DENY).out();
+    EXPECT_EQ(cborToDiag(msg.data(), msg.size()), "{ROUTE_FILTER(32767): {0: {ACTION(3): DENY}}}");
+}
+
+TEST(CborFormat, SubscriptionGroupsNameTheirPortsAndDids)
+{
+    // RMC_STORED is an array of groups: SUB_PORTS holds port names, and a key below 0x8000 is a DID
+    Bytes msg = Cbor().map(1).u(CBOR_DOMAIN_RMC_STORED).arr(1).map(4)
+                    .u(CBOR_SUB_PORTS).arr(2).u(CBOR_PORT_ID_USB).u(CBOR_PORT_ID_SER0)
+                    .u(CBOR_SUB_RATE_MULTI).u(2)
+                    .u(DID_INS_2).arr(0)
+                    .u(CBOR_RMC_STORED__RMC_PRESET).u(CBOR_RMC_PRESET_INS).out();
     EXPECT_EQ(cborToDiag(msg.data(), msg.size()),
-              "{ROUTE_FILTER(32767): {0: {ACTION(3): DENY}}, RMC_STORED(32765): {0: {RMC_PRESET(0x8001): INS}}}");
+              "{RMC_STORED(32765): [{SUB_PORTS(0x9302): [USB, SER0], SUB_RATE_MULTI(0x9301): 2, DID_INS_2(5): [], "
+              "RMC_PRESET(0x8001): INS}]}");
+    YAML::Node y = cborToYaml(msg.data(), msg.size());
+    ASSERT_TRUE(y["RMC_STORED"].IsSequence());
+    EXPECT_EQ(y["RMC_STORED"][0]["SUB_PORTS"][0].as<std::string>(), "USB");
+    EXPECT_TRUE(y["RMC_STORED"][0]["DID_INS_2"].IsSequence());
 }

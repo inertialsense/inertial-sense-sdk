@@ -74,27 +74,26 @@ struct Scope
 
 /**
  * Depth at which a DID's keys are themselves DIDs: CAPABILITIES lists each DID the device owns, and RMC / RMC_STORED
- * hold each port's subscribed DIDs under the port key.
+ * hold an array of groups, each a map whose keys below 0x8000 are the subscribed DIDs. An array does not add a level, so
+ * the keys of a group are at the depth of the DID's own value.
  */
 int didKeyedDepth(int did)
 {
     switch (did)
     {
-    case CBOR_DOMAIN_CAPABILITIES: return 1;
+    case CBOR_DOMAIN_CAPABILITIES:
     case CBOR_DOMAIN_RMC:
-    case CBOR_DOMAIN_RMC_STORED:   return 2;
+    case CBOR_DOMAIN_RMC_STORED:   return 1;
     default:                    return 0;
     }
 }
 
-/** Depth at which a DID's keys below 0x8000 are indices (ROUTE_FILTER rules, RMC / RMC_STORED ports), or 0 */
+/** Depth at which a DID's keys below 0x8000 are indices (ROUTE_FILTER rules), or 0 */
 int indexedDepth(int did)
 {
     switch (did)
     {
-    case CBOR_DOMAIN_ROUTE_FILTER:
-    case CBOR_DOMAIN_RMC:
-    case CBOR_DOMAIN_RMC_STORED:   return 1;
+    case CBOR_DOMAIN_ROUTE_FILTER: return 1;
     default:                    return 0;
     }
 }
@@ -1181,7 +1180,8 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         Writer w;
         const cbor_schema_t* schema = cbor_registry_did_schema((uint16_t)did);
         bool ok;
-        if (!kv.second.IsMap())
+        // A domain without a schema may hold an array (RMC and RMC_STORED: an array of groups)
+        if (!kv.second.IsMap() && !(kv.second.IsSequence() && !schema))
         {
             error = "a map of field values is needed for " + kv.first.as<std::string>();
             return false;
@@ -1189,6 +1189,8 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         if (schema)
             ok = encodeSchemaMap(&w.enc, schema, sc, kv.second,
                                  current ? (const uint8_t*)current((uint16_t)did) : nullptr, error);
+        else if (kv.second.IsSequence())
+            ok = encodeGeneric(&w.enc, sc, did, kv.second, error);
         else
             ok = encodeGenericMap(&w.enc, sc, kv.second, error);
         if (!ok || !w.ok())

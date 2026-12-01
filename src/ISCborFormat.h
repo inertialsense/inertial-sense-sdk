@@ -5,7 +5,7 @@
  *
  * Keys are named from the CBOR key registry. In YAML a root key is a domain, by its registry name (CONFIG_SYSTEM)
  * or its number; a field or option is its registry name or its number; message keys (MSG_*) are accepted at the root.
- * Inside an RMC subscription a key is a DID, by its legacy name (DID_INS_2) or its number. Numbers pass through
+ * Inside a group of an RMC subscription array a key below 0x8000 is a DID, by its legacy name (DID_INS_2) or its number. Numbers pass through
  * unchanged, so YAML with numeric keys writes any message.
  *
  * Design: is-common/docs_internal/cbor/CBOR_PROTOCOL_DESIGN.md
@@ -38,8 +38,9 @@ int cborDidFromString(const std::string& s);
  * @brief Adds the entries of a YAML request to req, in the form cltool's -get / -set take.
  *
  * GET: each root key is a domain, with no value (every field), a list or set of field names, or a map of nested key
- * paths, e.g. {CONFIG_INS: {dynamicModel, rotation}} or {RMC_STORED: {0: {DID_INS_2}}}.
- * DATA: each root key is a domain, with a map of field values, e.g. {CONFIG_SYSTEM: {navPeriodMs: 16}}. A domain with a
+ * paths, e.g. {CONFIG_INS: {dynamicModel, rotation}} or {RMC_STORED: {0: {5}}} (port 0, DID 5).
+ * DATA: each root key is a domain, with a map of field values, e.g. {CONFIG_SYSTEM: {navPeriodMs: 16}}, or an array
+ * for RMC and RMC_STORED, e.g. {RMC_STORED: [{SUB_PORTS: [USB], SUB_RATE_MULTI: 1, DID_INS_2: []}]}. A domain with a
  * schema encodes each value as its field's type; name[i] sets one array element and needs current.
  * Message keys at the root set the envelope: MSG_TYPE, MSG_DST_DEV_FILTER (a device filter as in
  * cborDevFilterFromString()), MSG_ACK_TYPE (a name or number) and MSG_OPTION_NO_TIME set the request's options; any
