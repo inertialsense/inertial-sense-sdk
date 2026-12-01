@@ -335,6 +335,7 @@ static const key_enum_t s_keyEnums[] = {
     { CBOR_DOMAIN_RMC_STORED, 0x8000, 9 },
     { CBOR_DOMAIN_RMC_STORED, 0x8001, 17 },
     { CBOR_DOMAIN_RMC_STORED, 0x8002, 18 },
+    { CBOR_DOMAIN_RMC, 0x8000, 9 },
     { CBOR_DOMAIN_RMC, 0x8001, 17 },
     { CBOR_DOMAIN_RMC, 0x8002, 18 },
     { CBOR_DOMAIN_ROUTE_FILTER, 0x0003, 16 },
