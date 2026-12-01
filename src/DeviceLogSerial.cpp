@@ -10,6 +10,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file DeviceLogSerial.cpp
+ * @brief `LOGTYPE_DAT` (`.dat`) log format: chunk-framed, already-parsed data sets, with repeated device/manufacturing info dropped.
+ *
+ * @author Inertial Sense, Inc.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <ctime>
 #include <string>
 #include <sstream>
@@ -18,12 +26,42 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <iomanip>
 #include <iostream>
 #include <stdio.h>
+#include <vector>
 #include <stdlib.h>
 #include <stddef.h>
 
 #include "DeviceLogSerial.h"
 #include "ISLogger.h"
 #include "ISLogFileFactory.h"
+
+namespace {
+
+/**
+ * @brief Mark the bytes of a data set's struct whose change makes a record worth logging.
+ * @param did data set ID.
+ * @param structSize size of the data set's struct, in bytes.
+ * @return one flag per struct byte: every byte for DID_DEV_INFO and DID_MANUFACTURING_INFO; for DID_SYS_PARAMS, every byte except the times and
+ *         temperatures, which change with every record.
+ */
+std::vector<bool> comparedBytes(uint32_t did, size_t structSize) {
+    std::vector<bool> compared(structSize, true);
+    if (did == DID_SYS_PARAMS) {
+        auto ignore = [&compared](size_t offset, size_t size) {
+            for (size_t i = offset; i < offset + size && i < compared.size(); i++) {
+                compared[i] = false;
+            }
+        };
+        ignore(offsetof(sys_params_t, timeOfWeekMs), sizeof(sys_params_t::timeOfWeekMs));
+        ignore(offsetof(sys_params_t, imuTemp), sizeof(sys_params_t::imuTemp));
+        ignore(offsetof(sys_params_t, baroTemp), sizeof(sys_params_t::baroTemp));
+        ignore(offsetof(sys_params_t, mcuTemp), sizeof(sys_params_t::mcuTemp));
+        ignore(offsetof(sys_params_t, sensorTruePeriod), sizeof(sys_params_t::sensorTruePeriod));
+        ignore(offsetof(sys_params_t, upTime), sizeof(sys_params_t::upTime));
+    }
+    return compared;
+}
+
+}  // namespace
 
 using namespace std;
 
@@ -53,6 +91,7 @@ void cDeviceLogSerial::InitDeviceForWriting(const std::string& timestamp, const 
         m_chunk.m_hdr.portId = portId(device->port);
         m_chunk.m_hdr.portType = portType(device->port);
     }
+    ResetLoggedInfo();
     cDeviceLog::InitDeviceForWriting(timestamp, directory, maxDiskSpace, maxFileSize);
 }
 
@@ -91,6 +130,9 @@ bool cDeviceLogSerial::CloseAllFiles() {
     // in between.)
     m_fileSize = 0;
 
+    // The next file must carry its own DID_DEV_INFO/DID_MANUFACTURING_INFO, so forget what this one holds.
+    ResetLoggedInfo();
+
     return true;
 }
 
@@ -121,6 +163,12 @@ bool cDeviceLogSerial::SaveData(p_data_hdr_t *dataHdr, const uint8_t *dataBuf, p
             // Close existing file
             CloseAllFiles();
         }
+    }
+
+    // Device and manufacturing info are static but are often polled every second; keep one copy per file plus any change. Checked after the rotation
+    // above, so a record that opens a new file counts toward that file.
+    if (IsUnchangedInfoRecord(dataHdr, dataBuf)) {
+        return true;
     }
 
     // D-119/SN-8626: stamp this record's TRUE physical .dat file offset before
@@ -259,6 +307,73 @@ bool cDeviceLogSerial::ReadChunkFromFile() {
     return true;
 }
 
+bool cDeviceLogSerial::IsUnchangedInfoRecord(const p_data_hdr_t* dataHdr, const uint8_t* dataBuf) {
+    if (dataHdr == nullptr || dataBuf == nullptr || dataHdr->size == 0) {
+        return false;
+    }
+
+    LoggedInfo* info = nullptr;
+    size_t structSize = 0;
+    switch (dataHdr->id) {
+        case DID_DEV_INFO:
+            info = &m_loggedDevInfo;
+            structSize = sizeof(dev_info_t);
+            break;
+        case DID_MANUFACTURING_INFO:
+            info = &m_loggedManfInfo;
+            structSize = sizeof(manufacturing_info_t);
+            break;
+        case DID_SYS_PARAMS:
+            if (!m_sysParamsOnChangeOnly) {
+                return false;  // standard logs keep every DID_SYS_PARAMS
+            }
+            info = &m_loggedSysParams;
+            structSize = sizeof(sys_params_t);
+            break;
+        default:
+            return false;
+    }
+
+    const size_t start = dataHdr->offset;
+    const size_t end = start + dataHdr->size;
+    if (end > structSize) {
+        return false;  // larger than this SDK's struct (e.g. newer firmware): always log it
+    }
+
+    if (info->data.size() != structSize) {
+        info->data.assign(structSize, 0);
+        info->known.assign(structSize, false);
+        info->compared = comparedBytes(dataHdr->id, structSize);
+    }
+
+    // The first record of each data set in a file is always logged, so every file can be read on its own.
+    bool unchanged = info->loggedInFile;
+    for (size_t i = start; unchanged && i < end; i++) {
+        if (!info->compared[i]) {
+            continue;
+        }
+        if (!info->known[i] || info->data[i] != dataBuf[i - start]) {
+            unchanged = false;
+            break;
+        }
+    }
+    if (unchanged) {
+        return true;
+    }
+
+    for (size_t i = start; i < end; i++) {
+        info->data[i] = dataBuf[i - start];
+        info->known[i] = true;
+    }
+    info->loggedInFile = true;
+    return false;
+}
+
+void cDeviceLogSerial::ResetLoggedInfo() {
+    m_loggedDevInfo = {};
+    m_loggedManfInfo = {};
+    m_loggedSysParams = {};
+}
 
 void cDeviceLogSerial::SetSerialNumber(uint32_t serialNumber) {
     m_devSerialNo = serialNumber;

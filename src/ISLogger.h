@@ -79,6 +79,8 @@ public:
         bool useSubFolderTimestamp;                 //!< write each log instance to its own timestamped subfolder of `directory`
         std::string timeStamp;                      //!< name used for the log instance directory; current system date/time is used if left empty
         std::string subDirectory;                   //!< write logs into a subdirectory of this name inside the log instance directory, if non-empty
+        bool writeSidecarFiles = true;              //!< write the `.idx` index and `.dvi` device-info files beside each log file; manufacturing logs turn this off
+        bool sysParamsOnChangeOnly = false;         //!< `.dat` only: log DID_SYS_PARAMS only when its status/fault/config fields change; manufacturing logs turn this on
 
         /**
          * @brief Construct with default options: raw packetized logging, 50% drive-usage limit, 5 MB files, timestamped subfolder.
@@ -570,6 +572,9 @@ private:
     time_t          m_lastFileCullingTime = 0;       //!< time of the last file-culling check performed by Update()
     int             m_progress = 0;                  //!< progress counter for PrintProgress(), currently unused (PrintProgress() body is compiled out)
     bool            m_showParseErrors = true;        //!< whether parse errors are printed; see ShowParseErrors()
+
+    bool m_writeSidecarFiles = true;       //!< write `.idx`/`.dvi` sidecar files beside each log file; set by InitSave() from sSaveOptions::writeSidecarFiles
+    bool m_sysParamsOnChangeOnly = false;  //!< log DID_SYS_PARAMS only on change; set by InitSave() from sSaveOptions::sysParamsOnChangeOnly
 };
 
 #endif // IS_LOGGER_H
