@@ -10,6 +10,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file ISLogger.cpp
+ * @brief Top-level logging orchestrator: creates one `cDeviceLog` per device and routes data to it.
+ *
+ * @author Inertial Sense, Inc.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstddef>
@@ -200,6 +208,8 @@ bool cISLogger::InitSave(const string &directory, const sSaveOptions &options)
     CloseAllFiles();
 
     m_logType = options.logType;
+    m_writeSidecarFiles = options.writeSidecarFiles;
+    m_sysParamsOnChangeOnly = options.sysParamsOnChangeOnly;
     m_timeStamp = (options.timeStamp.empty() ? CreateCurrentTimestamp() : options.timeStamp);
     m_rootDirectory = m_directory = (directory.empty() ? DEFAULT_LOGS_DIRECTORY : directory);
     m_logStartTime = GetTime();
@@ -344,6 +354,8 @@ std::shared_ptr<cDeviceLog> cISLogger::registerDevice(device_handle_t device) {
 #endif
         }
     }
+    device->devLogger->EnableSidecarFiles(m_writeSidecarFiles);
+    device->devLogger->SetSysParamsOnChangeOnly(m_sysParamsOnChangeOnly);
     device->devLogger->InitDeviceForWriting(m_timeStamp, m_directory, m_maxDiskSpace, m_maxFileSize);
     m_devices[device->devInfo.serialNumber] = device->devLogger;
     portSetLogger(device->port, logPortData, (void*)this);
@@ -364,6 +376,8 @@ std::shared_ptr<cDeviceLog> cISLogger::registerDevice(uint16_t hdwId, uint32_t s
         case LOGTYPE_KML:   deviceLog = std::make_shared<cDeviceLogKML>(hdwId, serialNo);     break;
 #endif
     }
+    deviceLog->EnableSidecarFiles(m_writeSidecarFiles);
+    deviceLog->SetSysParamsOnChangeOnly(m_sysParamsOnChangeOnly);
     deviceLog->InitDeviceForWriting(m_timeStamp, m_directory, m_maxDiskSpace, m_maxFileSize);
     m_devices[serialNo] = deviceLog;
 

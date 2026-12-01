@@ -257,13 +257,46 @@ public:
     virtual is_comm_instance_t* IsCommInstance() { return NULL; }
 
     /**
+     * @brief Turn the `.idx` index and `.dvi` device-info sidecar files written beside each log file on or off.
+     *
+     * Both are on by default. Manufacturing logs (temperature and motion calibration) turn them off because nothing reads them. While off,
+     * addIndexRecord() buffers nothing, writeIndexChunk()/finalizeIndex() write nothing and OpenNewSaveFile() writes no `.dvi`.
+     *
+     * @param enable true to write the sidecar files, false to write only the log files themselves.
+     */
+    void EnableSidecarFiles(bool enable) { m_sidecarFilesEnabled = enable; }
+
+    /**
+     * @brief Whether the `.idx` and `.dvi` sidecar files are written (see EnableSidecarFiles()).
+     * @return true if they are written.
+     */
+    bool SidecarFilesEnabled() const { return m_sidecarFilesEnabled; }
+
+    /**
+     * @brief Log DID_SYS_PARAMS only when its status, fault or configuration fields change (plus once per file), instead of every record received.
+     *
+     * Off by default, so standard logs keep every DID_SYS_PARAMS, including the once-a-second temperatures and times. Manufacturing logs (temperature and
+     * motion calibration) turn it on, because the device is polled for DID_SYS_PARAMS every second while nothing reads it from those logs. Only the
+     * `.dat` format honors it; the other formats log every record.
+     *
+     * @param enable true to log only changes, false to log every DID_SYS_PARAMS record.
+     */
+    void SetSysParamsOnChangeOnly(bool enable) { m_sysParamsOnChangeOnly = enable; }
+
+    /**
+     * @brief Whether DID_SYS_PARAMS is logged only when its status, fault or configuration fields change (see SetSysParamsOnChangeOnly()).
+     * @return true if only changes are logged.
+     */
+    bool SysParamsOnChangeOnly() const { return m_sysParamsOnChangeOnly; }
+
+    /**
      * @brief Buffer one `.idx` v2 record for the current segment, to be flushed by writeIndexChunk().
      *
      * When @p dataHdr is provided, the record's `did`/`timestamp`/ToW flag are derived from the
      * parsed header and payload (falling back to a host-uptime-delta timestamp with no ToW flag if
      * the payload carries no timestamp of its own). When called with no arguments — the streaming
      * path used by cDeviceLogRaw for callers with no parsed header — the record gets `did = 0` and
-     * a host-uptime-delta timestamp.
+     * a host-uptime-delta timestamp. Does nothing while sidecar files are turned off (see EnableSidecarFiles()).
      *
      * @param dataHdr header describing the data set this record indexes, or null for the streaming path.
      * @param dataBuf the data payload described by @p dataHdr; ignored if @p dataHdr is null.
@@ -277,7 +310,8 @@ public:
      * Writes the `.idx` header on the first call for a segment (see OpenNewSaveFile(), which
      * resets the per-segment header/counter state). No-ops successfully if there's nothing
      * buffered and the header was already written. Fails without writing anything if no segment
-     * file name has been set yet (avoids creating an orphan `.idx` with no corresponding data file).
+     * file name has been set yet (avoids creating an orphan `.idx` with no corresponding data file). While sidecar files are turned off
+     * (see EnableSidecarFiles()), it discards the buffered records and writes nothing.
      *
      * @return true on success (including the no-op case); false if no file name is set yet, the
      *         `.idx` file couldn't be opened, or a record/header write failed partway through.
@@ -390,6 +424,9 @@ protected:
     uint64_t m_idxLastTimestampMs  = 0;             //!< transcription of the last WRITTEN record that declares a timestamp
     bool     m_idxFirstTimestampSet = false;        //!< whether m_idxFirstTimestampMs has been taken (0 is a legal timestamp, so this cannot be a `== 0` test)
 
+   protected:
+    bool m_sidecarFilesEnabled = true;     //!< write the `.idx` and `.dvi` sidecar files (see EnableSidecarFiles())
+    bool m_sysParamsOnChangeOnly = false;  //!< log DID_SYS_PARAMS only when its status/fault/config fields change (see SetSysParamsOnChangeOnly())
 };
 
 #endif // DEVICE_LOG_H
