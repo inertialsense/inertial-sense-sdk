@@ -262,6 +262,10 @@ public:
      * Both are on by default. Manufacturing logs (temperature and motion calibration) turn them off because nothing reads them. While off,
      * addIndexRecord() buffers nothing, writeIndexChunk()/finalizeIndex() write nothing and OpenNewSaveFile() writes no `.dvi`.
      *
+     * A change takes effect at the next segment. The setting is latched by the first index or `.dvi` activity of each segment and released when the
+     * segment is finalized (CloseAllFiles()), so a segment's `.idx` either indexes every record of the segment or does not exist. An index that
+     * stopped partway would still be finalized, and a reader that trusts a finalized index would omit the unindexed records.
+     *
      * @param enable true to write the sidecar files, false to write only the log files themselves.
      */
     void EnableSidecarFiles(bool enable) { m_sidecarFilesEnabled = enable; }
@@ -296,7 +300,7 @@ public:
      * parsed header and payload (falling back to a host-uptime-delta timestamp with no ToW flag if
      * the payload carries no timestamp of its own). When called with no arguments — the streaming
      * path used by cDeviceLogRaw for callers with no parsed header — the record gets `did = 0` and
-     * a host-uptime-delta timestamp. Does nothing while sidecar files are turned off (see EnableSidecarFiles()).
+     * a host-uptime-delta timestamp. Does nothing while sidecar files are turned off for the current segment (see EnableSidecarFiles()).
      *
      * @param dataHdr header describing the data set this record indexes, or null for the streaming path.
      * @param dataBuf the data payload described by @p dataHdr; ignored if @p dataHdr is null.
@@ -311,7 +315,7 @@ public:
      * resets the per-segment header/counter state). No-ops successfully if there's nothing
      * buffered and the header was already written. Fails without writing anything if no segment
      * file name has been set yet (avoids creating an orphan `.idx` with no corresponding data file). While sidecar files are turned off
-     * (see EnableSidecarFiles()), it discards the buffered records and writes nothing.
+     * for the current segment (see EnableSidecarFiles()), it discards the buffered records and writes nothing.
      *
      * @return true on success (including the no-op case); false if no file name is set yet, the
      *         `.idx` file couldn't be opened, or a record/header write failed partway through.
@@ -426,6 +430,24 @@ protected:
 
    protected:
     bool m_sidecarFilesEnabled = true;     //!< write the `.idx` and `.dvi` sidecar files (see EnableSidecarFiles())
+    bool m_sidecarFilesInSegment = true;   //!< m_sidecarFilesEnabled as latched for the current segment (see SidecarFilesInSegment())
+    bool m_sidecarSegmentLatched = false;  //!< true once m_sidecarFilesInSegment has been latched for the current segment
+
+    /**
+     * @brief Whether the current segment writes the `.idx` and `.dvi` sidecar files.
+     *
+     * The first call of a segment latches SidecarFilesEnabled(); later calls return the latched value until CloseAllFiles() finalizes the segment.
+     * This keeps a change made by EnableSidecarFiles() partway through a segment from leaving that segment with a partial index.
+     *
+     * @return true if the current segment writes the sidecar files.
+     */
+    bool SidecarFilesInSegment() {
+        if (!m_sidecarSegmentLatched) {
+            m_sidecarFilesInSegment = m_sidecarFilesEnabled;
+            m_sidecarSegmentLatched = true;
+        }
+        return m_sidecarFilesInSegment;
+    }
     bool m_sysParamsOnChangeOnly = false;  //!< log DID_SYS_PARAMS only when its status/fault/config fields change (see SetSysParamsOnChangeOnly())
 };
 

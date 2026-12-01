@@ -325,6 +325,9 @@ bool cDeviceLogSerial::IsUnchangedInfoRecord(const p_data_hdr_t* dataHdr, const 
             break;
         case DID_SYS_PARAMS:
             if (!m_sysParamsOnChangeOnly) {
+                // Records written while the option is off are not tracked, so the cache would no longer describe the file's last
+                // DID_SYS_PARAMS. Clearing it makes the first record after the option is turned on again always logged.
+                m_loggedSysParams = {};
                 return false;  // standard logs keep every DID_SYS_PARAMS
             }
             info = &m_loggedSysParams;
@@ -337,6 +340,9 @@ bool cDeviceLogSerial::IsUnchangedInfoRecord(const p_data_hdr_t* dataHdr, const 
     const size_t start = dataHdr->offset;
     const size_t end = start + dataHdr->size;
     if (end > structSize) {
+        // The record is logged but cannot be recorded in the cache, which would then no longer describe the file's last record of
+        // this data set. Clearing it makes the next record always logged.
+        *info = {};
         return false;  // larger than this SDK's struct (e.g. newer firmware): always log it
     }
 

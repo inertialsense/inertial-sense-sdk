@@ -943,3 +943,105 @@ TEST(DatSysParams, OnChangeOnlyWritesOneCopyPerFile) {
         EXPECT_EQ(countDatRecords(dat)[DID_SYS_PARAMS], 1) << dat;
     }
 }
+
+TEST(DatSysParams, ReenablingOnChangeOnlyComparesAgainstTheFile) {
+    // Records logged while the option is off are not tracked, so turning it back on must not compare against a record older than the file's last.
+    DatLogFixture f("sys_toggle", 5 * 1024 * 1024, false, true);
+    f.logSysParams(testSysParams(0));                        // A, on: first in the file
+    f.devLog->SetSysParamsOnChangeOnly(false);
+    f.logSysParams(testSysParams(1, SATURATED_HDW_STATUS));  // B, off: logged
+    f.devLog->SetSysParamsOnChangeOnly(true);
+    f.logSysParams(testSysParams(2));                        // A, on: differs from B, the file's last record
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_SYS_PARAMS], 3);
+}
+
+TEST(DatInfoDedup, OversizedRecordInvalidatesTheCache) {
+    // A record larger than this SDK's struct is always logged. The record after it must not be compared against content that preceded it.
+    DatLogFixture f("oversized", 5 * 1024 * 1024, true);
+    f.logManfInfo(testManfInfo(7));  // key = 3
+
+    std::vector<uint8_t> oversized(sizeof(manufacturing_info_t) + 4, 0);
+    manufacturing_info_t extended = testManfInfo(7);
+    extended.key = 4;
+    std::memcpy(oversized.data(), &extended, sizeof(extended));
+    f.log(DID_MANUFACTURING_INFO, oversized.data(), static_cast<uint16_t>(oversized.size()));
+
+    const manufacturing_info_t restored = testManfInfo(7);  // key = 3 again
+    f.log(DID_MANUFACTURING_INFO, &restored.key, sizeof(restored.key), offsetof(manufacturing_info_t, key));
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_MANUFACTURING_INFO], 3);
+}
+
+namespace {
+
+/**
+ * Checks that every .dat segment in @p directory either has no .idx or has one that indexes every record of the segment.
+ * @param directory log directory
+ * @param withIdx incremented for each segment that has a .idx
+ * @param withoutIdx incremented for each segment that has none
+ */
+void expectEachIdxCompleteOrAbsent(const fs::path& directory, int& withIdx, int& withoutIdx) {
+    using namespace inertial_sense::idx;
+    for (auto& dat : filesIn(directory, "\\.dat$")) {
+        fs::path idxPath = dat;
+        idxPath.replace_extension(".idx");
+        if (!fs::exists(idxPath)) {
+            withoutIdx++;
+            continue;
+        }
+        withIdx++;
+        cISLogFile in(idxPath.string(), "rb");
+        ASSERT_TRUE(in.isOpened()) << idxPath;
+        auto hdr = readHeader(in);
+        ASSERT_TRUE(hdr.has_value()) << idxPath;
+        EXPECT_NE(hdr->flags & IS_LOG_IDX_HDR_FLAG_FINALIZED, 0u) << idxPath;
+        uint64_t records = 0;
+        for (auto& kv : countDatRecords(dat)) {
+            records += kv.second;
+        }
+        EXPECT_EQ(hdr->total_records, records) << idxPath << " indexes only part of its segment";
+    }
+}
+
+}  // namespace
+
+TEST(DatSidecarFiles, TurningOnMidSegmentTakesEffectAtTheNextSegment) {
+    DatLogFixture f("sidecar_turn_on", 64 * 1024, false);
+    for (int i = 0; i < 500; i++) {
+        f.logFiller();
+    }
+    f.devLog->EnableSidecarFiles(true);  // partway through a segment
+    for (int i = 0; i < 1000; i++) {
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    int withIdx = 0, withoutIdx = 0;
+    expectEachIdxCompleteOrAbsent(f.directory, withIdx, withoutIdx);
+    EXPECT_GT(withIdx, 0);
+    EXPECT_GT(withoutIdx, 0);
+}
+
+TEST(DatSidecarFiles, TurningOffMidSegmentTakesEffectAtTheNextSegment) {
+    DatLogFixture f("sidecar_turn_off", 64 * 1024, true);
+    for (int i = 0; i < 500; i++) {
+        f.logFiller();
+    }
+    f.devLog->EnableSidecarFiles(false);  // partway through a segment
+    for (int i = 0; i < 1000; i++) {
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    int withIdx = 0, withoutIdx = 0;
+    expectEachIdxCompleteOrAbsent(f.directory, withIdx, withoutIdx);
+    EXPECT_GT(withIdx, 0);
+    EXPECT_GT(withoutIdx, 0);
+}
