@@ -1513,7 +1513,15 @@ std::string utils::platformDescription(uint32_t platformConfig, int flags) {
     return out;
 }
 
-/** @return the eIoConfig GNSS type name, or "Tn" for a value the enum does not define */
+/**
+ * Names an ioConfig GNSS receiver type for display.
+ *
+ * Used when rendering an ioConfig's GNSS fields. A value the enum does not define is shown as its
+ * number, so an unexpected configuration stays visible.
+ *
+ * @param type  the IO_CONFIG_GNSS_TYPE_* value
+ * @return the type's name, or "T<n>" for a value the enum does not define
+ */
 static std::string gnssTypeName(uint32_t type) {
     switch (type) {
         case IO_CONFIG_GNSS_TYPE_NONE:          return "none";
@@ -1522,6 +1530,7 @@ static std::string gnssTypeName(uint32_t type) {
         case IO_CONFIG_GNSS_TYPE_GPX:           return "GPX";
         case IO_CONFIG_GNSS_TYPE_SEPTENTRIO:    return "Septentrio";
         case IO_CONFIG_GNSS_TYPE_ISB:           return "ISB";
+        case IO_CONFIG_GNSS_TYPE_NOVATEL:       return "NovAtel";
         default:                                return utils::string_format("T%u", (unsigned)type);
     }
 }

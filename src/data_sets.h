@@ -1,3 +1,19 @@
+/**
+ * @file data_sets.h
+ * @brief The datasets (DIDs) Inertial Sense devices and hosts exchange, and the enumerations and bit fields in them.
+ *
+ * Each DID_ number names a structure defined here, and that structure's layout is the data the device
+ * sends and the host reads, so the firmware and the SDK build from this one file. Alongside the datasets
+ * are the values their fields take: configuration bits such as ioConfig and its GNSS receiver types,
+ * status flags, and the constants that size the arrays inside them.
+ *
+ * A change to a structure here is a change to the wire format every firmware and host version must
+ * agree on.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
@@ -623,9 +639,10 @@ enum eIsHardwareType
     IS_HDW_GNSS_SONY            = IS_HDW_TYPE_PERIPHERAL + 2,  //!< Sony CXD5610 GNSS receiver
     IS_HDW_GNSS_SEPTENTRIO      = IS_HDW_TYPE_PERIPHERAL + 3,  //!< Septentrio GNSS receiver
     IS_HDW_GNSS_STM_TESSIO      = IS_HDW_TYPE_PERIPHERAL + 4,  //!< STM Tessio GNSS receiver
+    IS_HDW_GNSS_NOVATEL         = IS_HDW_TYPE_PERIPHERAL + 5,  //!< NovAtel GNSS receiver (OEM7, OEM8)
 
-    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Count of non-peripheral hardware types. Keep last non-peripheral
-    IS_HDW_GNSS_TYPE_COUNT      = 4   //!< Number of entries in g_isGnssHardwareNames (IS_HDW_GNSS_UBLOX..STM_TESSIO)
+    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Product types UNKNOWN..GPX (size of g_isHardwareTypeNames); no peripherals
+    IS_HDW_GNSS_TYPE_COUNT      = 5   //!< Peripheral GNSS types UBLOX..NOVATEL, the size of g_isGnssHardwareNames
 };
 
 typedef uint16_t is_hardware_t;
@@ -1758,15 +1775,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p3_t;
 
 /**
@@ -1778,15 +1795,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p4_t;
 
 /** (DID_SCOMP) INTERNAL USE ONLY - aliased to sensor_compensation_v1p4_t since
@@ -3329,7 +3346,8 @@ enum eIoConfig
     IO_CONFIG_GNSS_TYPE_GPX             = (int)3,  //!< GNSS type - InertialSense GPX
     IO_CONFIG_GNSS_TYPE_SEPTENTRIO      = (int)4,  //!< GNSS type - Septentrio
     IO_CONFIG_GNSS_TYPE_ISB             = (int)5,  //!< GNSS type - Host (pass-through from connected IMX host)
-    IO_CONFIG_GNSS_TYPE_LAST            = IO_CONFIG_GNSS_TYPE_ISB,  //!< GNSS type - last valid value (set to last type)
+    IO_CONFIG_GNSS_TYPE_NOVATEL         = (int)6,  //!< GNSS type - NovAtel OEM7/OEM8
+    IO_CONFIG_GNSS_TYPE_LAST            = IO_CONFIG_GNSS_TYPE_NOVATEL,  //!< GNSS type - last valid value (set to last type)
 
 #define IO_CONFIG_GNSS1_SOURCE(ioConfig)    (((ioConfig)>>IO_CONFIG_GNSS1_SOURCE_OFFSET)&IO_CONFIG_GNSS_SOURCE_MASK)
 #define IO_CONFIG_GNSS2_SOURCE(ioConfig)    (((ioConfig)>>IO_CONFIG_GNSS2_SOURCE_OFFSET)&IO_CONFIG_GNSS_SOURCE_MASK)

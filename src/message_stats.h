@@ -1,7 +1,19 @@
+/**
+ * @file message_stats.h
+ * @brief Per-message-type throughput and error statistics for every protocol the SDK parses.
+ *
+ * MessageStats accumulates packet counts, byte counts and timestamps for every protocol type ISComm
+ * frames (ISB, NMEA, u-blox, RTCM3, Septentrio, NovAtel), keyed by each protocol's message identifier.
+ * EvalTool and cltool use it to display real-time throughput and diagnostics.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -9,18 +21,6 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-
-/**
- * @file message_stats.h
- * @brief Per-message-type throughput and error statistics for all supported protocols.
- *
- * MessageStats accumulates packet counts, byte counts, and timestamps for every
- * protocol type parsed by the SDK (ISB, NMEA, u-blox, RTCM3, Septentrio).
- * It is used by EvalTool and cltool to display real-time throughput and diagnostics.
- *
- * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
- */
 
 #ifndef __GPS_STATS_H__
 #define __GPS_STATS_H__
@@ -34,8 +34,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 /**
  * @brief Accumulates per-message throughput statistics across all supported protocols.
  *
- * Maintains running counts and bandwidth figures for ISB, NMEA, u-blox, RTCM3, and
- * Septentrio messages. The static helpers (@ref append, @ref summary) can be used
+ * Maintains running counts and bandwidth figures for ISB, NMEA, u-blox, RTCM3, Septentrio and
+ * NovAtel messages. The static helpers (@ref append, @ref summary) can be used
  * without an instance when only aggregate reporting is needed.
  */
 class MessageStats
@@ -62,19 +62,11 @@ public:
         std::map<int, stats_t> rtcm3;       //!< RTCM3 message type -> stats
         std::map<int, stats_t> sept_sbf;    //!< Septentrio SBF block ID -> stats
         std::map<int, stats_t> sept_reply;  //!< Septentrio reply message -> stats
+        std::map<int, stats_t> novatel;     //!< NovAtel binary message ID -> stats
         stats_t ack;                        //!< ISB ACK/NACK aggregate statistics
         stats_t parseError;                 //!< Parse-error aggregate statistics
     };
 
-    /**
-     * @brief Append a received message to the aggregate statistics table.
-     * @param message   Human-readable label for the message (appended to history).
-     * @param msgStats  Statistics table to update.
-     * @param ptype     Protocol type (see @ref protocol_type_t).
-     * @param id        Protocol-specific message identifier.
-     * @param bytes     Size of the message in bytes.
-     * @param timeMs    Current time in milliseconds.
-     */
     static void append(const std::string& message, mul_stats_t &msgStats, unsigned int ptype, int id, int bytes, int timeMs);
 
     /**
