@@ -149,31 +149,61 @@ public:
     }
 };
 
+static void printUsage(const char* exeName)
+{
+    printf("Usage: %s <serial_port> <ntrip_url>\n", exeName);
+    printf("       %s -h | --help\n\n", exeName);
+    printf("Arguments:\n");
+    printf("  serial_port   Serial port of the Inertial Sense device (e.g. /dev/ttyACM0, COM3)\n");
+    printf("  ntrip_url     RTK base (NTRIP caster) connection string, in the form:\n");
+    printf("                  ntrip://[username:password@]host:port/mountpoint\n\n");
+    printf("Example:\n");
+    printf("  %s /dev/ttyACM0 ntrip://myuser:mypass@192.168.1.100:7777/MOUNT\n\n", exeName);
+    printf("Note: do not include angle brackets (< >) in the URL; the shell treats them as redirects.\n");
+    printf("In Visual Studio IDE, set the arguments through: Project Properties -> Debugging -> Command Arguments\n");
+}
+
 int main(int argc, char* argv[])
 {
-    if (argc < 2)
+    const char* exeName = (argc > 0 && argv[0]) ? argv[0] : "ISNtripRoverExample";
+
+    for (int i = 1; i < argc; i++) {
+        std::string arg(argv[i]);
+        if (arg == "-h" || arg == "--help") {
+            printUsage(exeName);
+            return 0;
+        }
+    }
+
+    if (argc != 3)
     {
-        printf("Please pass the com port and the RTK base connection string as the 1st and 2nd arguments.\r\n");
-        printf("In Visual Studio IDE, this can be done through \"Project Properties -> Debugging ->.\r\n");
-        printf("Command Arguments\": /dev/ttyACM0 ntrip://<username>:<password>@192.168.1.100:7777/<mountpoint>\r\n");
+        printf("Error: expected 2 arguments (serial port and NTRIP URL), but got %d.\n\n", argc - 1);
+        printUsage(exeName);
         return -1;
     }
 
     std::string serialPort(argv[1]);
     std::string ntripUrl(argv[2]);
 
-    NtripRover myRover(serialPort, ntripUrl);   // instantiate our custom ISDevice
+    if (ntripUrl.rfind("ntrip://", 0) != 0) {
+        printf("Error: invalid NTRIP URL \"%s\" (must start with \"ntrip://\").\n\n", ntripUrl.c_str());
+        printUsage(exeName);
+        return -1;
+    }
 
-    if (!myRover.connect()) {
+    // ISDevice uses shared_from_this(), so it must be owned by a shared_ptr (not stack-allocated)
+    auto myRover = std::make_shared<NtripRover>(serialPort, ntripUrl);   // instantiate our custom ISDevice
+
+    if (!myRover->connect()) {
         printf("Unable to connect to the specified port.\r\n");
         return -2;
     }
 
-    myRover.configure();    // Once we're connected, we need to configure the device
+    myRover->configure();    // Once we're connected, we need to configure the device
 
     // Main loop
     while (1) {
-        myRover.step();
+        myRover->step();
         SLEEP_MS(1);
     }
 }
