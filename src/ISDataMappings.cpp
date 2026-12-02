@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -439,6 +439,7 @@ std::string renderGpxGrmcNmeaBits(const data_info_t& info, std::any value, int a
             { NMEA_RMC_BITS_PRIMU,  "$PRIMU" },
             { NMEA_RMC_BITS_PINS1,  "$PINS1" },
             { NMEA_RMC_BITS_PINS2,  "$PINS2" },
+            { NMEA_RMC_BITS_PGNSSP, "$PGNSSP" },
             { NMEA_RMC_BITS_PGPSP,  "$PGPSP" },
             { NMEA_RMC_BITS_GNGGA,  "$GNGGA" },
             { NMEA_RMC_BITS_GNGLL,  "$GNGLL" },
@@ -936,6 +937,30 @@ std::string renderSensorConfig(const data_info_t& info, std::any value, int arra
         uint32_t sensorConfig = std::any_cast<uint32_t>(value);
         const status_field_decode_t* dec = GetStatusDecodeByField("sensorConfig");
         return dec ? RenderStatusFromDecode(*dec, sensorConfig) : std::string();
+    } catch (std::bad_any_cast& e) {
+        (void)e;
+        return "";
+    }
+}
+
+/**
+ * Custom data renderer for nvm_flash_cfg_t::sensorConfig2 (eSensorConfig2). IMX-only.
+ *
+ * @param info      field description
+ * @param value     field value
+ * @param arrayIdx  unused
+ * @param flags     unused
+ * @return decoded text, or empty if info is not sensorConfig2
+ */
+std::string renderSensorConfig2(const data_info_t& info, std::any value, int arrayIdx, int flags) {
+    (void)arrayIdx; (void)flags;
+    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "sensorConfig2"))
+        return "";
+
+    try {
+        uint32_t sensorConfig2 = std::any_cast<uint32_t>(value);
+        const status_field_decode_t* dec = GetStatusDecodeByField("sensorConfig2");
+        return dec ? RenderStatusFromDecode(*dec, sensorConfig2) : std::string();
     } catch (std::bad_any_cast& e) {
         (void)e;
         return "";
@@ -1649,6 +1674,34 @@ static void PopulateMapMagCal(data_set_t data_set[DID_COUNT], uint32_t did)
     mapper.AddMember("declination", &mag_cal_t::declination, DATA_TYPE_F32, SYM_DEG, "Magnetic declination estimate", DATA_FLAGS_FIXED_DECIMAL_2, C_RAD2DEG);
 }
 
+static void PopulateMapMagCalCoverage(data_set_t data_set[DID_COUNT], uint32_t did)
+{
+    DataMapper<mag_cal_coverage_t> mapper(data_set, did);
+    mapper.AddMember("timeOfWeekMs", &mag_cal_coverage_t::timeOfWeekMs, DATA_TYPE_UINT32, "ms", "GPS time of week", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("cellScheme", &mag_cal_coverage_t::cellScheme, DATA_TYPE_UINT8, "", "Cell layout: 0=128 equal-area cells (8 z bands x 16 longitude sectors)", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("lifecycle", &mag_cal_coverage_t::lifecycle, DATA_TYPE_UINT8, "", "Lifecycle: 0=not calibrated, 1=collecting, 2=fitting, 3=complete, 4=aborted, 5=not supported, 6=calibrated (idle)", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("mode", &mag_cal_coverage_t::mode, DATA_TYPE_UINT8, "", "Recalibration mode: 1=multi-axis, 2=single-axis", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("reason", &mag_cal_coverage_t::reason, DATA_TYPE_UINT8, "", "Why not advancing: 0=none, 1=rotation slow, 2=wrong axis, 3=field unsteady, 4=region full, 5=fit rejected, 6=norm check, 7=mode unsupported", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("quality", &mag_cal_coverage_t::quality, DATA_TYPE_UINT8, "", "Calibration quality: 0=none, 1=poor, 2=degraded, 3=good, 255=unknown", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("progressPct", &mag_cal_coverage_t::progressPct, DATA_TYPE_UINT8, "%", "Required coverage reached (0-100). 100 only once the calibration is applied", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("coveragePct", &mag_cal_coverage_t::coveragePct, DATA_TYPE_UINT8, "%", "Percent of all cells covered (informational)", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("flags", &mag_cal_coverage_t::flags, DATA_TYPE_UINT8, "", "0x1=coverage valid, 0x2=required valid, 0x4=auto recal, 0x8=field steady, 0x10=quality held (turning fast), 0x20=gravity valid", DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX);
+    mapper.AddMember("fitQuality", &mag_cal_coverage_t::fitQuality, DATA_TYPE_F32, "", "Calibration quality metric Tcal (lower is better)", DATA_FLAGS_READ_ONLY | DATA_FLAGS_FIXED_DECIMAL_2);
+    mapper.AddMember("sampleCount", &mag_cal_coverage_t::sampleCount, DATA_TYPE_UINT32, "", "Samples in the least-squares accumulator", DATA_FLAGS_READ_ONLY);
+    mapper.AddArray("poseDir", &mag_cal_coverage_t::poseDir, DATA_TYPE_INT8, 3, {""}, {"Guidance pose: body-frame unit vector x127 of the part of the device that should point at the FLOOR"}, DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("guidePhase", &mag_cal_coverage_t::guidePhase, DATA_TYPE_UINT8, "", "Guidance phase: 0=none, 1=aim poseDir at the floor, 2=turn slowly about the vertical", DATA_FLAGS_READ_ONLY);
+    mapper.AddArray("fieldDir", &mag_cal_coverage_t::fieldDir, DATA_TYPE_INT8, 3, {""}, {"Current field direction in the sensor frame (unit vector x127)"}, DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("fitStage", &mag_cal_coverage_t::fitStage, DATA_TYPE_UINT8, "", "Diagnostic: which check rejected the last fit: 1 few samples, 2 r2<=0, 3 no +eigenvalue, 4 bad eigenvector, 5 not ellipsoid, 6 not pos-def, 7 sphere failed, 8 norm tolerance, 9 single-axis", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("poseErrDeg", &mag_cal_coverage_t::poseErrDeg, DATA_TYPE_UINT8, SYM_DEG, "Angle between the floor and poseDir: how far still to tilt", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("ringPct", &mag_cal_coverage_t::ringPct, DATA_TYPE_UINT8, "%", "Share of this pose's ring already covered", DATA_FLAGS_READ_ONLY);
+    mapper.AddArray("gravDir", &mag_cal_coverage_t::gravDir, DATA_TYPE_INT8, 3, {""}, {"Direction of the floor in the sensor frame (unit vector x127)"}, DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("inclSin", &mag_cal_coverage_t::inclSin, DATA_TYPE_INT8, "", "sin(inclination) x127: the firmware estimate of field . floor", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("qualityWhy", &mag_cal_coverage_t::qualityWhy, DATA_TYPE_UINT8, "", "Why the quality is not GOOD (eMagCalQualityWhy)", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("normErrPct", &mag_cal_coverage_t::normErrPct, DATA_TYPE_UINT8, "%", "Calibrated field magnitude error vs 1.0", DATA_FLAGS_READ_ONLY);
+    mapper.AddArray("required", &mag_cal_coverage_t::required, DATA_TYPE_UINT8, MAG_CAL_CELL_COUNT / 8, {""}, {"Required-cell bit mask (1 bit per cell, LSB first)"}, DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX);
+    mapper.AddArray("cells", &mag_cal_coverage_t::cells, DATA_TYPE_UINT8, MAG_CAL_CELL_COUNT / 2, {""}, {"4-bit saturating sample count per cell (even cell = low nibble)"}, DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX);
+}
+
 static void PopulateMapInfieldCal(data_set_t data_set[DID_COUNT], uint32_t did)
 {
     DataMapper<infield_cal_t> mapper(data_set, did);
@@ -1806,7 +1859,7 @@ static void PopulateMapNvmFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
     str += "baseOut{G1(b=Ubx,c=Rtcm)/G2(d=Ubx,e=Rtcm)=";    // RTCM (c != 0x0)  0x000#00
     str += "[S0=0x1,S1=0x2,S2=0x4,USB=0x8]})";              // Ser0 (x == 0x1)  0x000100
     mapper.AddMember("RTKCfgBits", &nvm_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderRTKCfgBits;
-    mapper.AddMember("ioConfig",  &nvm_flash_cfg_t::ioConfig, DATA_TYPE_UINT32, "", "(see enum eIoConfig) IMU disable: 0x1000000,0x20000000,0x4000000", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderIoConfig;
+    mapper.AddMember("ioConfig",  &nvm_flash_cfg_t::ioConfig, DATA_TYPE_UINT32, "", "(see enum eIoConfig)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderIoConfig;
     mapper.AddMember("ioConfig2", &nvm_flash_cfg_t::ioConfig2, DATA_TYPE_UINT8, "", "GNSS2 PPS/Strobe configuration. (see enum eIoConfig2)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderIoConfig2;
     mapper.AddMember("platformConfig", &nvm_flash_cfg_t::platformConfig, DATA_TYPE_UINT32, "", "Hardware platform (IMX carrier board, i.e. RUG, EVB, IG) configuration bits (see ePlatformConfig)", DATA_FLAGS_DISPLAY_HEX);
     str =  "Gyr FS (deg/s) 0x7:[0=250, 1=500, 2=1000, 3=2000, 4=4000], ";
@@ -1849,7 +1902,7 @@ static void PopulateMapNvmFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
     mapper.AddMember("deadReckoningTimeout", &nvm_flash_cfg_t::deadReckoningTimeout, DATA_TYPE_UINT8, "s", "Time without any position, velocity, or wheel/kinematic aiding after which the INS drops from NAV to AHRS mode.  0 = never time out.");
     mapper.AddMember("reserved1", &nvm_flash_cfg_t::reserved1, DATA_TYPE_UINT8, "", "", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("reserved2", &nvm_flash_cfg_t::reserved2, DATA_TYPE_UINT16, "", "", DATA_FLAGS_READ_ONLY);
-    mapper.AddMember("reserved3", &nvm_flash_cfg_t::reserved3, DATA_TYPE_UINT32, "", "", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("sensorConfig2", &nvm_flash_cfg_t::sensorConfig2, DATA_TYPE_UINT32, "", "High-g accel FS 0x7:[0=disabled, 1=32g, 2=64g, 3=128g, 4=256g, 7=max], IMU 1-5 disable 0x1F00 (see enum eSensorConfig2)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderSensorConfig2;
     mapper.AddMember("reserved4", &nvm_flash_cfg_t::reserved4, DATA_TYPE_UINT32, "", "", DATA_FLAGS_READ_ONLY);
 
     // Keep at end
@@ -2860,7 +2913,7 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "DID_EXT_AIDING_HEADING",           // 110
     "DID_EXT_AIDING_ATTITUDE",          // 111
     "DID_EXT_IMU",                      // 112
-    "UNUSED_113",                       // 113
+    "DID_MAG_CAL_COVERAGE",             // 113
     "UNUSED_114",                       // 114
     "UNUSED_115",                       // 115
     "UNUSED_116",                       // 116
@@ -2976,6 +3029,7 @@ cISDataMappings::cISDataMappings()
 
     // CALIBRATION
     PopulateMapMagCal(m_data_set, DID_MAG_CAL);
+    PopulateMapMagCalCoverage(m_data_set, DID_MAG_CAL_COVERAGE);
     PopulateMapInfieldCal(m_data_set, DID_INFIELD_CAL);
     PopulateMapGroundVehicle(m_data_set, DID_GROUND_VEHICLE);
     

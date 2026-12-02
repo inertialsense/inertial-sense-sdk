@@ -1432,8 +1432,8 @@ void cltool_outputUsage()
 	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -nmea=ASCE,0,GxGGA,1                                         # Send NMEA message, display rx NMEA" << endlbOff;
 	cout << "    " << APP_NAME << APP_EXT << " -c tcp://192.168.1.100:7777 -nmea=ASCE                            " << EXAMPLE_SPACE_2 << "# Send NMEA query over TCP" << endlbOff;
 	cout << "    " << APP_NAME << APP_EXT << " -c COM2,COM4 -nmea                                                " << EXAMPLE_SPACE_2 << "# Listen for NMEA on two ports" << endlbOff;
-	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -cbor-get \"{FLASH_CFG: {ser0BaudRate, insRotation}}\"         # Read fields over CBOR" << endlbOff;
-	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -cbor-set \"{FLASH_CFG: {gnss1AntOffset[1]: 0.8}}\"            # Set one value over CBOR" << endlbOff;
+	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -cbor-get \"{CONFIG_INS: {dynamicModel, rotation}}\"           # Read fields over CBOR" << endlbOff;
+	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -cbor-set \"{CONFIG_INS: {rotation[1]: 0.8}}\"                 # Set one value over CBOR" << endlbOff;
 	cout << endlbOn;
 	cout << "EXAMPLES (Firmware Update)" << endlbOff;
 	cout << "    " << APP_NAME << APP_EXT << " -c "  <<     EXAMPLE_PORT << " -ufpkg fw/IS-firmware.fpkg" << endlbOff;
@@ -1463,7 +1463,7 @@ void cltool_outputUsage()
     cout << boldOff << "                    IS_RELAY_CLIENT_NAME, IS_RELAY_CLIENT_PURPOSE, IS_RELAY_CLIENT_PRIORITY and IS_RELAY_CLIENT_LINK." << endlbOn;
     cout << "    -lm" << boldOff << "             Listen mode for ISB. Does not send the stop-broadcast command on start, so the device's current output" << endlbOn;
     cout << boldOff << "                    is left unchanged. Disables device validation (-vd). Requests such as -did and -edit are still sent." << endlbOn;
-    cout << "    -magRecal[n]" << boldOff << "    Recalibrate magnetometers: 0=multi-axis, 1=single-axis" << endlbOn;
+    cout << "    -magRecal[n]" << boldOff << "    Recalibrate magnetometers (n is sent as DID_MAG_CAL.state): 1=multi-axis (holds until the sphere fit reaches 70%), 2=single-axis, 3=multi-axis extended (holds until the sphere fit reaches 85%), 4=multi-axis manual (holds until released with 102), 5=multi-axis classic (the documented procedure: no sphere-fit hold)" << endlbOn;
     cout << "    -nmea=[s]" << boldOff << "       Send stop-broadcast command `$STPC`, then NMEA message s with added checksum footer. Display rx NMEA. (`-nmea=ASCE,0,GxGGA,1`) With s empty (`-nmea=`), only sends `$STPC`." << endlbOn;
     cout << "    -nmea" << boldOff << "           Listen mode for NMEA. Displays rx NMEA and sends nothing to the device." << endlbOn;
     cout << boldOff << "                    Only rx NMEA with a valid checksum is displayed, timestamped. Works with any -c port type. Runs until 'q' or -dur." << endlbOn;
@@ -1531,11 +1531,11 @@ void cltool_outputUsage()
     cout << "                                            " << boldOff << " Examples: -set \"{DID_FLASH_CONFIG: {gnss1AntOffset: [0.8, 0.0, 1.2]}}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -set \"{DID_FLASH_CONFIG: {gnss1AntOffset[2]: 1.2}}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -set \"{12: {ioConfig: 0x1a2b012c, ser2BaudRate: 921600}}\"" << endlbOn;
-    cout << "    -cbor-get \"{<DID>: {<FIELD1>,<FIELD2>,...}}\"" << boldOff << " As -get, over CBOR (DID_CBOR). DID: registry name (FLASH_CFG), DID_ name or number." << endlbOn;
-    cout << "                                            " << boldOff << " Examples: -cbor-get FLASH_CFG" << endlbOn;
-    cout << "                                            " << boldOff << "           -cbor-get \"{GPX_FLASH_CFG: {ser2BaudRate}}\" -cbor-dst=GPX" << endlbOn;
-    cout << "    -cbor-set \"{<DID>: {<FIELD1>: <VALUE>, ...}}\"" << boldOff << " As -set, over CBOR. Numeric keys (incl. MSG_* keys) are sent as given." << endlbOn;
-    cout << "                                            " << boldOff << " Examples: -cbor-set \"{FLASH_CFG: {gnss1AntOffset[2]: 1.2}}\"" << endlbOn;
+    cout << "    -cbor-get \"{<DOMAIN>: {<FIELD1>,<FIELD2>,...}}\"" << boldOff << " As -get, over CBOR (DID_CBOR). Root keys are domains: registry name (CONFIG_SYSTEM) or number." << endlbOn;
+    cout << "                                            " << boldOff << " Examples: -cbor-get CONFIG_SYSTEM" << endlbOn;
+    cout << "                                            " << boldOff << "           -cbor-get \"{CONFIG_PORTS: {Port}}\" -cbor-dst=GPX" << endlbOn;
+    cout << "    -cbor-set \"{<DOMAIN>: {<FIELD1>: <VALUE>, ...}}\"" << boldOff << " As -set, over CBOR. Numeric keys (incl. MSG_* keys) are sent as given." << endlbOn;
+    cout << "                                            " << boldOff << " Examples: -cbor-set \"{CONFIG_INS: {rotation[2]: 1.2}}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -cbor-set \"{RMC_STORED: {0: {RMC_PRESET: INS}}}\"" << endlbOn;
     cout << "    -cbor-dst=<FILTER>  " << boldOff << "  Device(s) a -cbor-get/-cbor-set addresses: TYPE[-MAJOR[.MINOR]][::SN], parts left out match any" << endlbOn;
     cout << "                        " << boldOff << "  (GPX, GPX-1.0, IMX-5.0::SN62797), or all." << endlbOn;
@@ -1600,7 +1600,6 @@ void cltool_outputUsage()
 	cout << "    -base=" << boldOff << "tcp://[IP]:[port]   As a Base (server), send RTK corrections.  Examples:" << endl;
 	cout << "            -base=tcp://:7777                           (IP is optional)" << endl;
 	cout << "            -base=tcp://192.168.1.43:7777" << endl;
-	cout << "            -base=tcp://[::1]:7777                      (IPv6 host in brackets)" << endl;
 	cout << endlbOn;	
 	cout << "CLTool - " << boldOff << cltool_version() << endl;
 
@@ -1614,13 +1613,6 @@ void cltool_outputHelp()
 
 bool cltool_updateImxFlashCfg(InertialSense& inertialSenseInterface, string flashCfgString)
 {
-    if (!inertialSenseInterface.getDevices().empty())
-    {   // over CBOR when the device serves FLASH_CFG
-        bool handled;
-        bool ok = cltool_cborImxFlashCfg(*inertialSenseInterface.getDevices().front(), flashCfgString, handled);
-        if (handled)
-            return ok;
-    }
     if (!inertialSenseInterface.WaitForImxFlashCfgSynced())
     {
         cout << "Failed to sync IMX flash config." << endl;
@@ -1661,13 +1653,6 @@ bool cltool_updateImxFlashCfg(InertialSense& inertialSenseInterface, string flas
 
 bool cltool_updateGpxFlashCfg(InertialSense& inertialSenseInterface, string flashCfgString)
 {
-    if (!inertialSenseInterface.getDevices().empty())
-    {   // over CBOR when the GPX serves GPX_FLASH_CFG; a write for a GPX behind an IMX goes to the IMX, which proxies it
-        bool handled;
-        bool ok = cltool_cborGpxFlashCfg(*inertialSenseInterface.getDevices().front(), flashCfgString, handled);
-        if (handled)
-            return ok;
-    }
     if (!inertialSenseInterface.WaitForGpxFlashCfgSynced())
     {
         cout << "Failed to sync GPX flash config." << endl;

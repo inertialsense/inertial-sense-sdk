@@ -1,12 +1,15 @@
 /**
  * @file test_device_log.cpp
  * @brief D-05 / SN-7896 — ISDeviceLog composition tests.
+ *
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
 
 #include "com_manager.h"  // first — see test_log_reader.cpp comment
 
+#include "DataChunk.h"
 #include "DeviceLog.h"
 #include "ISDevice.h"
 #include "ISDeviceLog.h"
@@ -16,12 +19,16 @@
 #include "ISLogger.h"
 #include "test_data_utils.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <list>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -211,6 +218,34 @@ TEST(ISDeviceLog, SegmentBoundaryCallbackFires) {
     for ([[maybe_unused]] ISRecordView v : dl->allRecords()) { /* drain */ }
     // For N segments we expect (N-1) boundary crossings.
     EXPECT_EQ(boundaryHits.load(), dl->segmentCount() - 1);
+
+    teardown(f);
+}
+
+// The span walkers notify a segment-boundary consumer as an iteration does, whether or not the records that follow the boundary pass the filter.
+TEST(ISDeviceLog, SpanWalkersFireTheSegmentBoundaryCallback) {
+    auto f = buildSingleDeviceFixture("walker_boundary", kSerialA, 1.0f, 256 * 1024);
+    ASSERT_GE(f.segmentsA.size(), 2u);
+
+    auto dl = ISDeviceLog::fromSegments(f.segmentsA);
+    ASSERT_TRUE(dl.has_value());
+
+    std::atomic<std::size_t> boundaryHits{0};
+    dl->setOnSegmentBoundary([&](std::size_t) { ++boundaryHits; });
+    const auto none = [](const ISRecordView&) { return true; };
+    const std::size_t crossings = dl->segmentCount() - 1;
+
+    // Every record passes.
+    dl->forEachRecord(TimeStamp::fromPayloadToW(0, 0), TimeStamp::fromPayloadToW(UINT64_MAX, 0), {}, none);
+    EXPECT_EQ(boundaryHits.load(), crossings);
+
+    // No record passes, so every record after a boundary is filtered out.
+    boundaryHits = 0;
+    dl->forEachRecordInLogTime(UINT32_MAX, UINT32_MAX, {}, none);
+    EXPECT_EQ(boundaryHits.load(), crossings);
+    boundaryHits = 0;
+    dl->forEachRecordInArrival(UINT64_MAX - 1, UINT64_MAX, {}, none);
+    EXPECT_EQ(boundaryHits.load(), crossings);
 
     teardown(f);
 }
@@ -491,4 +526,522 @@ TEST(DeviceInfoSidecar, NoDviWhenNoDeviceBound) {
     EXPECT_TRUE(dviFiles.empty()) << "no bound ISDevice -- must not create a .dvi";
 
     ISFileManager::DeleteDirectory(dir);
+}
+
+// ---------------------------------------------------------------------------------------------
+// DID_DIAGNOSTIC_MESSAGE text log (SN-9073)
+//
+// cISLogger::LogData() appends the message of every DID_DIAGNOSTIC_MESSAGE to diagnostic_<serial>.txt. The packet only has to carry the bytes the device
+// sent (header.size starting at header.offset), so the message may be shorter than the 256-byte field and need not contain its NUL terminator. Each
+// payload below is followed by bytes that are NOT part of the packet, so a reader that trusts a terminator reports them.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr uint32_t DIAG_MSG_OFFSET = offsetof(diag_msg_t, message);    //!< Struct offset at which the message text starts.
+
+/**
+ * Logs one DID_DIAGNOSTIC_MESSAGE packet and returns the diagnostic text file it produced.
+ * @param payload the packet bytes, the first @p packetSize of which are sent; the rest is out-of-packet memory
+ * @param packetSize the p_data_hdr_t size
+ * @return the contents of diagnostic_<serial>.txt, empty if it was not created
+ */
+std::string logDiagnosticPacket(const std::vector<uint8_t>& payload, uint32_t packetSize) {
+    char dirBuf[256];
+    std::snprintf(dirBuf, sizeof(dirBuf), "/tmp/test_device_log_diag_%d_%ld", ::getpid(), static_cast<long>(::time(nullptr)));
+    const fs::path directory = dirBuf;
+    ISFileManager::DeleteDirectory(directory.string());
+
+    dev_info_t devInfo{};
+    devInfo.hardwareType = IS_HARDWARE_TYPE_IMX;
+    devInfo.serialNumber = 71504u;
+    auto device = std::make_shared<ISDevice>(devInfo);
+
+    std::string text;
+    {
+        cISLogger logger;
+        cISLogger::sSaveOptions opts;
+        opts.logType = cISLogger::LOGTYPE_DAT;
+        opts.useSubFolderTimestamp = false;
+        if (logger.InitSave(directory.string(), opts)) {
+            auto devLogger = logger.registerDevice(device);
+            logger.EnableLogging(true);
+            p_data_hdr_t hdr{};
+            hdr.id = DID_DIAGNOSTIC_MESSAGE;
+            hdr.size = packetSize;
+            hdr.offset = 0;
+            logger.LogData(devLogger, &hdr, payload.data());
+            logger.CloseAllFiles();
+        }
+    }
+
+    std::ifstream in(directory / "diagnostic_71504.txt", std::ios::binary);
+    text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    ISFileManager::DeleteDirectory(directory.string());
+    return text;
+}
+
+/** @return an 8-byte diag_msg_t header followed by @p tail */
+std::vector<uint8_t> diagPayload(const std::string& tail) {
+    std::vector<uint8_t> bytes(DIAG_MSG_OFFSET, 0);
+    bytes.insert(bytes.end(), tail.begin(), tail.end());
+    return bytes;
+}
+
+} // namespace
+
+TEST(DiagnosticMessageLog, UnterminatedMessageIsLoggedFromTheBytesReceivedOnly) {
+    // The packet is the header plus "abcd", 12 bytes, with no terminator. "X" and the NUL after it are not part of the packet.
+    const std::string tail("abcdX\0", 6);
+    EXPECT_EQ("abcd\n", logDiagnosticPacket(diagPayload(tail), DIAG_MSG_OFFSET + 4));
+}
+
+TEST(DiagnosticMessageLog, MessageEndingInNewlineIsNotGivenAnother) {
+    const std::string tail("hi\n\0", 4);
+    EXPECT_EQ("hi\n", logDiagnosticPacket(diagPayload(tail), DIAG_MSG_OFFSET + static_cast<uint32_t>(tail.size())));
+}
+
+TEST(DiagnosticMessageLog, TerminatedMessageGetsOneNewline) {
+    const std::string tail("hello\0junk", 10);
+    EXPECT_EQ("hello\n", logDiagnosticPacket(diagPayload(tail), DIAG_MSG_OFFSET + 6));
+}
+
+TEST(DiagnosticMessageLog, PacketWithNoMessageBytesLogsNothing) {
+    // Only the 8-byte header was sent. What follows it in memory is not a message.
+    EXPECT_EQ("", logDiagnosticPacket(diagPayload(std::string("XXXX\0", 5)), DIAG_MSG_OFFSET));
+}
+
+// ---------------------------------------------------------------------------------------------
+// .dat device/manufacturing info de-duplication and sidecar control
+//
+// Calibration polls DID_DEV_INFO and DID_MANUFACTURING_INFO about once a second, which made a third of every temperature-calibration .dat a copy of
+// content that never changes. cDeviceLogSerial now writes each of them once per file, plus once more each time the content changes. Manufacturing
+// logs also turn off the .idx and .dvi sidecar files through sSaveOptions::writeSidecarFiles.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr uint32_t DAT_TEST_SERIAL = 71510u;  //!< serial number of the device the .dat tests log for
+
+/**
+ * Counts the records of each data set in one .dat file by walking its chunk headers and the p_data_hdr_t/payload pairs inside them.
+ * @param path the .dat file to read
+ * @return record count by data set ID; empty if the file can't be read
+ */
+std::map<uint32_t, int> countDatRecords(const fs::path& path) {
+    std::map<uint32_t, int> counts;
+    std::ifstream in(path, std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    size_t pos = 0;
+    while (pos + sizeof(sChunkHeader) <= bytes.size()) {
+        sChunkHeader hdr;
+        std::memcpy(&hdr, &bytes[pos], sizeof(hdr));
+        if (hdr.marker != DATA_CHUNK_MARKER) {
+            break;
+        }
+        size_t rec = pos + offsetof(sChunkHeader, protocolVersion) + hdr.dataOffset;
+        const size_t end = rec + hdr.dataSize;
+        while (rec + sizeof(p_data_hdr_t) <= end && end <= bytes.size()) {
+            p_data_hdr_t dataHdr;
+            std::memcpy(&dataHdr, &bytes[rec], sizeof(dataHdr));
+            counts[dataHdr.id]++;
+            rec += sizeof(dataHdr) + dataHdr.size;
+        }
+        pos = end;
+    }
+    return counts;
+}
+
+/**
+ * Returns the files in @p directory whose names end in @p extension, sorted by name.
+ * @param directory directory to search
+ * @param extensionRegex regular expression for the file name ending, for example "\\.dat$"
+ * @return matching file paths in name order
+ */
+std::vector<fs::path> filesIn(const fs::path& directory, const char* extensionRegex) {
+    std::vector<ISFileManager::file_info_t> files;
+    ISFileManager::GetAllFilesInDirectory(directory.string(), true, extensionRegex, files);
+    std::vector<fs::path> paths;
+    for (auto& f : files) {
+        paths.emplace_back(f.name);
+    }
+    std::sort(paths.begin(), paths.end());
+    return paths;
+}
+
+/** Writes .dat logs through a fresh cISLogger into its own /tmp directory, which the destructor deletes. */
+struct DatLogFixture {
+    fs::path directory;                  //!< log directory
+    cISLogger logger;                    //!< logger writing the .dat files
+    std::shared_ptr<cDeviceLog> devLog;  //!< the device's log
+    std::shared_ptr<ISDevice> device;    //!< bound device, so a .dvi can be written
+
+    /**
+     * Opens the log.
+     * @param tag distinguishes this test's directory
+     * @param maxFileSize size at which the logger starts a new file
+     * @param writeSidecarFiles value for sSaveOptions::writeSidecarFiles
+     * @param sysParamsOnChangeOnly value for sSaveOptions::sysParamsOnChangeOnly
+     */
+    DatLogFixture(const char* tag, uint32_t maxFileSize, bool writeSidecarFiles, bool sysParamsOnChangeOnly = false) {
+        char dirBuf[256];
+        std::snprintf(dirBuf, sizeof(dirBuf), "/tmp/test_device_log_dat_%s_%d_%ld", tag, ::getpid(), static_cast<long>(::time(nullptr)));
+        directory = dirBuf;
+        ISFileManager::DeleteDirectory(directory.string());
+
+        dev_info_t devInfo{};
+        devInfo.hardwareType = IS_HARDWARE_TYPE_IMX;
+        devInfo.serialNumber = DAT_TEST_SERIAL;
+        device = std::make_shared<ISDevice>(devInfo);
+
+        cISLogger::sSaveOptions opts;
+        opts.logType = cISLogger::LOGTYPE_DAT;
+        opts.useSubFolderTimestamp = false;
+        opts.maxFileSize = maxFileSize;
+        opts.writeSidecarFiles = writeSidecarFiles;
+        opts.sysParamsOnChangeOnly = sysParamsOnChangeOnly;
+        logger.InitSave(directory.string(), opts);
+        devLog = logger.registerDevice(device);
+        logger.EnableLogging(true);
+    }
+
+    /** Deletes the log directory. */
+    ~DatLogFixture() { ISFileManager::DeleteDirectory(directory.string()); }
+
+    /**
+     * Logs one record.
+     * @param did data set ID
+     * @param data payload
+     * @param size payload size in bytes
+     * @param offset struct offset of the payload
+     */
+    void log(uint32_t did, const void* data, uint16_t size, uint16_t offset = 0) {
+        p_data_hdr_t hdr{};
+        hdr.id = did;
+        hdr.size = size;
+        hdr.offset = offset;
+        logger.LogData(devLog, &hdr, static_cast<const uint8_t*>(data));
+    }
+
+    /** Logs a full DID_DEV_INFO record. @param info content to log */
+    void logDevInfo(const dev_info_t& info) { log(DID_DEV_INFO, &info, sizeof(info)); }
+
+    /** Logs a full DID_MANUFACTURING_INFO record. @param info content to log */
+    void logManfInfo(const manufacturing_info_t& info) { log(DID_MANUFACTURING_INFO, &info, sizeof(info)); }
+
+    /** Logs a full DID_SYS_PARAMS record. @param params content to log */
+    void logSysParams(const sys_params_t& params) { log(DID_SYS_PARAMS, &params, sizeof(params)); }
+
+    /** Logs a DID_SCOMP-sized filler record standing in for calibration data. */
+    void logFiller() {
+        static const sensor_compensation_t scomp{};
+        log(DID_SCOMP, &scomp, sizeof(scomp));
+    }
+};
+
+/**
+ * Builds the test device's DID_DEV_INFO.
+ * @param fwMinor firmware minor version, the field the tests change
+ * @return the device info
+ */
+dev_info_t testDevInfo(uint8_t fwMinor) {
+    dev_info_t info{};
+    info.hardwareType = IS_HARDWARE_TYPE_IMX;
+    info.serialNumber = DAT_TEST_SERIAL;
+    info.firmwareVer[0] = 2;
+    info.firmwareVer[1] = fwMinor;
+    return info;
+}
+
+/**
+ * Builds the test device's DID_MANUFACTURING_INFO.
+ * @param lot lot number, the field the tests change
+ * @return the manufacturing info
+ */
+manufacturing_info_t testManfInfo(uint16_t lot) {
+    manufacturing_info_t info{};
+    info.serialNumber = DAT_TEST_SERIAL;
+    info.lotNumber = lot;
+    info.key = 3;
+    return info;
+}
+
+/**
+ * Builds a DID_SYS_PARAMS record as the device sends it once a second: time and temperatures move on every record, status stays put.
+ * @param second seconds since the log started, which sets the times and temperatures
+ * @param hdwStatus hardware status flags
+ * @param genFaultCode general fault code
+ * @return the record
+ */
+sys_params_t testSysParams(int second, uint32_t hdwStatus = 0, uint32_t genFaultCode = 0) {
+    sys_params_t params{};
+    params.timeOfWeekMs = 100000u + 1000u * second;
+    params.upTime = 10.0 + second;
+    params.imuTemp = 25.0f + 0.01f * second;
+    params.baroTemp = 26.0f + 0.01f * second;
+    params.sensorTruePeriod = 0.001 + 1e-9 * second;
+    params.insStatus = 0x10;
+    params.hdwStatus = hdwStatus;
+    params.genFaultCode = genFaultCode;
+    params.navOutputPeriodMs = 100;
+    return params;
+}
+
+constexpr uint32_t SATURATED_HDW_STATUS = 0x1u;  //!< a hardware status that differs from the normal (0) one
+
+}  // namespace
+
+TEST(DatInfoDedup, RepeatedDevInfoAndManfInfoAreWrittenOncePerFile) {
+    DatLogFixture f("dedup", 5 * 1024 * 1024, true);
+    for (int i = 0; i < 100; i++) {
+        f.logDevInfo(testDevInfo(1));
+        f.logManfInfo(testManfInfo(7));
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    auto counts = countDatRecords(dats[0]);
+    EXPECT_EQ(counts[DID_DEV_INFO], 1);
+    EXPECT_EQ(counts[DID_MANUFACTURING_INFO], 1);
+    EXPECT_EQ(counts[DID_SCOMP], 100) << "other data sets must not be de-duplicated";
+}
+
+TEST(DatInfoDedup, ChangedContentIsWrittenOncePerChange) {
+    DatLogFixture f("change", 5 * 1024 * 1024, true);
+    for (int i = 0; i < 20; i++) {
+        f.logDevInfo(testDevInfo(1));
+        f.logManfInfo(testManfInfo(7));
+    }
+    for (int i = 0; i < 20; i++) {
+        f.logDevInfo(testDevInfo(2));    // firmware changed
+        f.logManfInfo(testManfInfo(8));  // lot changed
+    }
+    f.logDevInfo(testDevInfo(1));  // and changed back
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    auto counts = countDatRecords(dats[0]);
+    EXPECT_EQ(counts[DID_DEV_INFO], 3);
+    EXPECT_EQ(counts[DID_MANUFACTURING_INFO], 2);
+}
+
+TEST(DatInfoDedup, PartialRecordIsWrittenUntilItsBytesAreKnown) {
+    DatLogFixture f("partial", 5 * 1024 * 1024, true);
+    const manufacturing_info_t manf = testManfInfo(7);
+    const uint16_t keyOffset = offsetof(manufacturing_info_t, key);  // the logger rejects offsets that aren't a multiple of 4
+
+    // A partial record of bytes not yet written is new; repeating it is not.
+    f.log(DID_MANUFACTURING_INFO, &manf.key, sizeof(manf.key), keyOffset);
+    f.log(DID_MANUFACTURING_INFO, &manf.key, sizeof(manf.key), keyOffset);
+    // The full record carries bytes the partial one did not.
+    f.logManfInfo(manf);
+    // Now every byte is known, so neither form is new.
+    f.logManfInfo(manf);
+    f.log(DID_MANUFACTURING_INFO, &manf.key, sizeof(manf.key), keyOffset);
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_MANUFACTURING_INFO], 2);
+}
+
+TEST(DatInfoDedup, EachNewFileGetsItsOwnCopy) {
+    // Small files, so the log rotates several times while the info keeps being polled.
+    DatLogFixture f("rotate", 64 * 1024, true);
+    for (int i = 0; i < 3000; i++) {
+        f.logDevInfo(testDevInfo(1));
+        f.logManfInfo(testManfInfo(7));
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_GE(dats.size(), 3u) << "expected the log to rotate";
+    for (auto& dat : dats) {
+        auto counts = countDatRecords(dat);
+        EXPECT_EQ(counts[DID_DEV_INFO], 1) << dat;
+        EXPECT_EQ(counts[DID_MANUFACTURING_INFO], 1) << dat;
+    }
+}
+
+TEST(DatSidecarFiles, WrittenByDefault) {
+    DatLogFixture f("sidecar_on", 5 * 1024 * 1024, true);
+    f.logDevInfo(testDevInfo(1));
+    f.logFiller();
+    f.logger.CloseAllFiles();
+
+    EXPECT_EQ(filesIn(f.directory, "\\.dat$").size(), 1u);
+    EXPECT_EQ(filesIn(f.directory, "\\.idx$").size(), 1u);
+    EXPECT_EQ(filesIn(f.directory, "\\.dvi$").size(), 1u);
+}
+
+TEST(DatSidecarFiles, NotWrittenWhenTurnedOff) {
+    DatLogFixture f("sidecar_off", 64 * 1024, false);
+    for (int i = 0; i < 1000; i++) {
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    EXPECT_GE(filesIn(f.directory, "\\.dat$").size(), 2u);
+    EXPECT_TRUE(filesIn(f.directory, "\\.idx$").empty());
+    EXPECT_TRUE(filesIn(f.directory, "\\.dvi$").empty());
+    EXPECT_FALSE(f.devLog->SidecarFilesEnabled());
+}
+
+TEST(DatSysParams, StandardLogKeepsEveryRecord) {
+    DatLogFixture f("sys_standard", 5 * 1024 * 1024, true);
+    for (int i = 0; i < 100; i++) {
+        f.logSysParams(testSysParams(i));
+    }
+    f.logSysParams(testSysParams(100));  // identical repeats are kept too
+    f.logSysParams(testSysParams(100));
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_SYS_PARAMS], 102) << "standard logs must keep every DID_SYS_PARAMS";
+    EXPECT_FALSE(f.devLog->SysParamsOnChangeOnly());
+}
+
+TEST(DatSysParams, OnChangeOnlyIgnoresTimesAndTemperatures) {
+    DatLogFixture f("sys_change", 5 * 1024 * 1024, false, true);
+    int second = 0;
+    for (int i = 0; i < 100; i++) {
+        f.logSysParams(testSysParams(second++));  // 1: first in the file; the rest differ only in times and temperatures
+    }
+    for (int i = 0; i < 50; i++) {
+        f.logSysParams(testSysParams(second++, SATURATED_HDW_STATUS));  // 2: hdwStatus changed
+    }
+    for (int i = 0; i < 50; i++) {
+        f.logSysParams(testSysParams(second++, SATURATED_HDW_STATUS, 7));  // 3: fault code changed
+    }
+    for (int i = 0; i < 50; i++) {
+        f.logSysParams(testSysParams(second++));  // 4: both back to normal
+    }
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_SYS_PARAMS], 4);
+    EXPECT_TRUE(f.devLog->SysParamsOnChangeOnly());
+}
+
+TEST(DatSysParams, OnChangeOnlyWritesOneCopyPerFile) {
+    DatLogFixture f("sys_rotate", 64 * 1024, false, true);
+    for (int i = 0; i < 3000; i++) {
+        f.logSysParams(testSysParams(i));
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_GE(dats.size(), 3u) << "expected the log to rotate";
+    for (auto& dat : dats) {
+        EXPECT_EQ(countDatRecords(dat)[DID_SYS_PARAMS], 1) << dat;
+    }
+}
+
+TEST(DatSysParams, ReenablingOnChangeOnlyComparesAgainstTheFile) {
+    // Records logged while the option is off are not tracked, so turning it back on must not compare against a record older than the file's last.
+    DatLogFixture f("sys_toggle", 5 * 1024 * 1024, false, true);
+    f.logSysParams(testSysParams(0));                        // A, on: first in the file
+    f.devLog->SetSysParamsOnChangeOnly(false);
+    f.logSysParams(testSysParams(1, SATURATED_HDW_STATUS));  // B, off: logged
+    f.devLog->SetSysParamsOnChangeOnly(true);
+    f.logSysParams(testSysParams(2));                        // A, on: differs from B, the file's last record
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_SYS_PARAMS], 3);
+}
+
+TEST(DatInfoDedup, OversizedRecordInvalidatesTheCache) {
+    // A record larger than this SDK's struct is always logged. The record after it must not be compared against content that preceded it.
+    DatLogFixture f("oversized", 5 * 1024 * 1024, true);
+    f.logManfInfo(testManfInfo(7));  // key = 3
+
+    std::vector<uint8_t> oversized(sizeof(manufacturing_info_t) + 4, 0);
+    manufacturing_info_t extended = testManfInfo(7);
+    extended.key = 4;
+    std::memcpy(oversized.data(), &extended, sizeof(extended));
+    f.log(DID_MANUFACTURING_INFO, oversized.data(), static_cast<uint16_t>(oversized.size()));
+
+    const manufacturing_info_t restored = testManfInfo(7);  // key = 3 again
+    f.log(DID_MANUFACTURING_INFO, &restored.key, sizeof(restored.key), offsetof(manufacturing_info_t, key));
+    f.logger.CloseAllFiles();
+
+    auto dats = filesIn(f.directory, "\\.dat$");
+    ASSERT_EQ(dats.size(), 1u);
+    EXPECT_EQ(countDatRecords(dats[0])[DID_MANUFACTURING_INFO], 3);
+}
+
+namespace {
+
+/**
+ * Checks that every .dat segment in @p directory either has no .idx or has one that indexes every record of the segment.
+ * @param directory log directory
+ * @param withIdx incremented for each segment that has a .idx
+ * @param withoutIdx incremented for each segment that has none
+ */
+void expectEachIdxCompleteOrAbsent(const fs::path& directory, int& withIdx, int& withoutIdx) {
+    using namespace inertial_sense::idx;
+    for (auto& dat : filesIn(directory, "\\.dat$")) {
+        fs::path idxPath = dat;
+        idxPath.replace_extension(".idx");
+        if (!fs::exists(idxPath)) {
+            withoutIdx++;
+            continue;
+        }
+        withIdx++;
+        cISLogFile in(idxPath.string(), "rb");
+        ASSERT_TRUE(in.isOpened()) << idxPath;
+        auto hdr = readHeader(in);
+        ASSERT_TRUE(hdr.has_value()) << idxPath;
+        EXPECT_NE(hdr->flags & IS_LOG_IDX_HDR_FLAG_FINALIZED, 0u) << idxPath;
+        uint64_t records = 0;
+        for (auto& kv : countDatRecords(dat)) {
+            records += kv.second;
+        }
+        EXPECT_EQ(hdr->total_records, records) << idxPath << " indexes only part of its segment";
+    }
+}
+
+}  // namespace
+
+TEST(DatSidecarFiles, TurningOnMidSegmentTakesEffectAtTheNextSegment) {
+    DatLogFixture f("sidecar_turn_on", 64 * 1024, false);
+    for (int i = 0; i < 500; i++) {
+        f.logFiller();
+    }
+    f.devLog->EnableSidecarFiles(true);  // partway through a segment
+    for (int i = 0; i < 1000; i++) {
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    int withIdx = 0, withoutIdx = 0;
+    expectEachIdxCompleteOrAbsent(f.directory, withIdx, withoutIdx);
+    EXPECT_GT(withIdx, 0);
+    EXPECT_GT(withoutIdx, 0);
+}
+
+TEST(DatSidecarFiles, TurningOffMidSegmentTakesEffectAtTheNextSegment) {
+    DatLogFixture f("sidecar_turn_off", 64 * 1024, true);
+    for (int i = 0; i < 500; i++) {
+        f.logFiller();
+    }
+    f.devLog->EnableSidecarFiles(false);  // partway through a segment
+    for (int i = 0; i < 1000; i++) {
+        f.logFiller();
+    }
+    f.logger.CloseAllFiles();
+
+    int withIdx = 0, withoutIdx = 0;
+    expectEachIdxCompleteOrAbsent(f.directory, withIdx, withoutIdx);
+    EXPECT_GT(withIdx, 0);
+    EXPECT_GT(withoutIdx, 0);
 }

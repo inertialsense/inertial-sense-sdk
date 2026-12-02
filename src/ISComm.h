@@ -1,7 +1,23 @@
+/**
+ * @file ISComm.h
+ * @brief The interface to ISComm: protocol types, packet layouts, parser state and the parse and encode calls.
+ *
+ * Declares what a port's is_comm_instance_t holds and what a caller does with it: register a handler per
+ * protocol type, feed received bytes to the parser, and encode ISB packets to send. It also defines the
+ * protocol constants every parser frames by (start bytes, size limits, the leading header fields of each
+ * binary protocol) and the protocol enable bits a port's parser is configured with.
+ *
+ * Firmware and host code share it unchanged, so it is C and keeps every buffer with the caller. The
+ * implementation is ISComm.c.
+ *
+ * @author Walt Johnson on 2018-03-22
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -124,8 +140,9 @@ typedef enum
     _PTYPE_SONY                 = 9,    /** Protocol Type: Sony binary */
     _PTYPE_SEPTENTRIO_SBF       = 10,   /** Protocol Type: Septentrio binary */
     _PTYPE_SEPTENTRIO_REPLY     = 11,   /** Protocol Type: Septentrio reply msg */
+    _PTYPE_NOVATEL              = 12,   /** Protocol Type: NovAtel binary (logs and command responses) */
     _PTYPE_FIRST_DATA           = _PTYPE_INERTIAL_SENSE_DATA,  //!< First protocol type that carries data payload
-    _PTYPE_LAST_DATA            = _PTYPE_SEPTENTRIO_REPLY,      //!< Last protocol type that carries data payload
+    _PTYPE_LAST_DATA            = _PTYPE_NOVATEL,               //!< Last protocol type that carries data payload
     _PTYPE_SIZE                 = _PTYPE_LAST_DATA + 1,         //!< Total number of protocol type values
 } protocol_type_t;
 
@@ -136,7 +153,7 @@ typedef enum
  * Maximum message size, in bytes, that the parser accepts for each protocol.
  *
  * Each parser compares a frame's length against its limit as soon as the length is known, and the
- * length-prefixed binary parsers (SBF, UBX, RTCM3, SPARTN, Sony) also against the receive buffer in use.
+ * length-prefixed binary parsers (SBF, UBX, RTCM3, SPARTN, Sony, NovAtel) also against the receive buffer in use.
  * A frame over either is rejected as a parse error and the parser goes back to looking for a preamble.
  * This matters because preamble bytes occur by chance inside other traffic: without the check, a false
  * preamble followed by a garbage length would hold up every protocol on the port until that many bytes
@@ -153,6 +170,7 @@ typedef enum
 #define MAX_MSG_SIZE_UBX        4096    // uBlox binary messages: practical limit (protocol allows 65543); RXM-RAWX, NAV-SIG exceed 1024
 #define MAX_MSG_SIZE_SPARTN     1103    // SPARTN messages: 12-byte header + 1023 payload + 64 authentication + 4 CRC
 #define MAX_MSG_SIZE_SONY       4090    // Sony binary messages
+#define MAX_MSG_SIZE_NOVATEL    4096    // NovAtel binary messages: header, body and CRC
 #define MAX_MSG_SIZE            4096    // Receive buffer size: the largest of the limits above
 STATIC_ASSERT(MAX_MSG_SIZE >= MAX_MSG_SIZE_ISB  && 
               MAX_MSG_SIZE >= MAX_MSG_SIZE_SBF  && 
@@ -160,6 +178,7 @@ STATIC_ASSERT(MAX_MSG_SIZE >= MAX_MSG_SIZE_ISB  &&
               MAX_MSG_SIZE >= MAX_MSG_SIZE_RTCM && 
               MAX_MSG_SIZE >= MAX_MSG_SIZE_UBX  && 
               MAX_MSG_SIZE >= MAX_MSG_SIZE_SONY &&
+              MAX_MSG_SIZE >= MAX_MSG_SIZE_NOVATEL &&
               MAX_MSG_SIZE >= MAX_MSG_SIZE_SPARTN);
 
 /** @deprecated Equal to MAX_MSG_SIZE, the receive buffer size, not the ISB packet limit. Use MAX_MSG_SIZE to size a receive buffer, or MAX_MSG_SIZE_ISB for the ISB packet limit. */
@@ -365,6 +384,11 @@ enum ePktSpecialChars
     SEPT_REPLY_BYTE2        = 0x52, // 0x52 = 'R'
     SEPT_REPLY_PRE_END_BYTE = 0x0d, // 0x0d = '\r' <CR>
     SEPT_REPLY_END_BYTE     = 0x0a, // 0x0a = '\n' <LF>
+
+    /** NovAtel binary sync bytes: AA 44 12 */
+    NOVATEL_SYNC_BYTE1      = 0xAA,
+    NOVATEL_SYNC_BYTE2      = 0x44,
+    NOVATEL_SYNC_BYTE3      = 0x12,
 };
 
 /** Represents an NMEA message and how it is mapped to a structure in memory */
@@ -677,6 +701,23 @@ typedef struct
 
 } sony_pkt_hdr_t;
 
+/**
+ * The leading fields of a NovAtel binary frame: those the parser frames it by.
+ *
+ * A frame is headerLength bytes of header, messageLength bytes of body, then a 4-byte CRC-32. The parser
+ * reads only the lengths and the message ID; the rest of the header and the body are the receiver
+ * model's to interpret.
+ */
+typedef struct
+{
+    uint8_t  sync[3];           //!< NOVATEL_SYNC_BYTE1..3
+    uint8_t  headerLength;      //!< bytes of header, sync bytes included
+    uint16_t messageId;         //!< the log or command the frame carries
+    uint8_t  messageType;       //!< format and response bits; not interpreted by the parser
+    uint8_t  portAddress;       //!< not interpreted by the parser
+    uint16_t messageLength;     //!< bytes of body, header and CRC excluded
+} novatel_pkt_hdr_t;
+
 /** Sliding-window receive buffer used by is_comm_instance_t to accumulate inbound bytes. */
 typedef struct
 {
@@ -715,6 +756,7 @@ typedef enum
     ENABLE_PROTOCOL_SBF         = (0x00000001 << _PTYPE_SEPTENTRIO_SBF),       //!< Enable Septentrio SBF parser
     ENABLE_PROTOCOL_SEPT_REPLY  = (0x00000001 << _PTYPE_SEPTENTRIO_REPLY),     //!< Enable Septentrio reply parser
     ENABLE_PROTOCOL_SEPT        = (ENABLE_PROTOCOL_SBF| ENABLE_PROTOCOL_SEPT_REPLY), //!< Enable all Septentrio parsers
+    ENABLE_PROTOCOL_NOVATEL     = (0x00000001 << _PTYPE_NOVATEL),              //!< Enable NovAtel binary parser
 } eProtocolMask;
 
 /** Parse error type codes stored in is_comm_instance_t::rxErrorType. */

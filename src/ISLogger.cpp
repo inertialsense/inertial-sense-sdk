@@ -10,6 +10,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file ISLogger.cpp
+ * @brief Top-level logging orchestrator: creates one `cDeviceLog` per device and routes data to it.
+ *
+ * @author Inertial Sense, Inc.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstddef>
@@ -18,6 +26,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <algorithm>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <functional>
@@ -199,6 +208,8 @@ bool cISLogger::InitSave(const string &directory, const sSaveOptions &options)
     CloseAllFiles();
 
     m_logType = options.logType;
+    m_writeSidecarFiles = options.writeSidecarFiles;
+    m_sysParamsOnChangeOnly = options.sysParamsOnChangeOnly;
     m_timeStamp = (options.timeStamp.empty() ? CreateCurrentTimestamp() : options.timeStamp);
     m_rootDirectory = m_directory = (directory.empty() ? DEFAULT_LOGS_DIRECTORY : directory);
     m_logStartTime = GetTime();
@@ -343,6 +354,8 @@ std::shared_ptr<cDeviceLog> cISLogger::registerDevice(device_handle_t device) {
 #endif
         }
     }
+    device->devLogger->EnableSidecarFiles(m_writeSidecarFiles);
+    device->devLogger->SetSysParamsOnChangeOnly(m_sysParamsOnChangeOnly);
     device->devLogger->InitDeviceForWriting(m_timeStamp, m_directory, m_maxDiskSpace, m_maxFileSize);
     m_devices[device->devInfo.serialNumber] = device->devLogger;
     portSetLogger(device->port, logPortData, (void*)this);
@@ -363,6 +376,8 @@ std::shared_ptr<cDeviceLog> cISLogger::registerDevice(uint16_t hdwId, uint32_t s
         case LOGTYPE_KML:   deviceLog = std::make_shared<cDeviceLogKML>(hdwId, serialNo);     break;
 #endif
     }
+    deviceLog->EnableSidecarFiles(m_writeSidecarFiles);
+    deviceLog->SetSysParamsOnChangeOnly(m_sysParamsOnChangeOnly);
     deviceLog->InitDeviceForWriting(m_timeStamp, m_directory, m_maxDiskSpace, m_maxFileSize);
     m_devices[serialNo] = deviceLog;
 
@@ -607,9 +622,19 @@ bool cISLogger::LogData(std::shared_ptr<cDeviceLog> deviceLog, p_data_hdr_t *dat
         if (dataHdr->id == DID_DIAGNOSTIC_MESSAGE)
         {
             cISLogFileBase *outfile = CreateISLogFile(m_directory + "/diagnostic_" + std::to_string(deviceLog->DeviceInfo().serialNumber) + ".txt", "a");
-            std::string msg = (((diag_msg_t *)dataBuf)->message);
+            // The packet holds only the bytes the device sent: dataHdr->size of them, starting at struct offset dataHdr->offset. The message may be shorter
+            // than its 256-byte field and need not carry a terminator, so take the text from those bytes alone rather than trusting a NUL.
+            std::string msg;
+            const uint32_t msgOffset = offsetof(diag_msg_t, message);
+            const uint32_t packetEnd = dataHdr->offset + dataHdr->size;
+            if (dataHdr->offset <= msgOffset && packetEnd > msgOffset)
+            {
+                const char *text = (const char *)dataBuf + (msgOffset - dataHdr->offset);
+                const size_t available = std::min<size_t>(packetEnd - msgOffset, sizeof(((diag_msg_t *)0)->message));
+                msg.assign(text, strnlen(text, available));
+            }
             outfile->write(msg.c_str(), msg.length());
-            if (msg.length() > 0 && *msg.end() != '\n')
+            if (msg.length() > 0 && msg.back() != '\n')
             {
                 outfile->putch('\n');
             }
