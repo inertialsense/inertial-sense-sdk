@@ -55,12 +55,14 @@ TEST(GnssStatusLayout, BandTableIsAnOptionalTailAfterAnAlignedFixedPart) {
 
 TEST(GnssStatusLayout, ConstellationCountMatchesTheSatelliteIdEnum) { EXPECT_EQ(GNSS_STATUS_NUM_CONST, SAT_SV_GNSS_ID_IRN - SAT_SV_GNSS_ID_GPS + 1); }
 
-TEST(GnssStatusLayout, DidsAreBelowDidCountAndDidCountIsUnchanged) {
+TEST(GnssStatusLayout, DidsAreAdjacentInTheImxBlockAndDidCountIsUnchanged) {
     EXPECT_LT((int)DID_GNSS1_STATUS, (int)DID_COUNT);
     EXPECT_LT((int)DID_GNSS2_STATUS, (int)DID_COUNT);
-    EXPECT_EQ((int)DID_GNSS1_STATUS, 130);
-    EXPECT_EQ((int)DID_GNSS2_STATUS, 131);
+    EXPECT_EQ((int)DID_GNSS1_STATUS, 117);
+    EXPECT_EQ((int)DID_GNSS2_STATUS, 118);
     EXPECT_EQ((int)DID_COUNT, 132);
+    EXPECT_EQ((int)DID_GNSS2_STATUS, (int)DID_GNSS1_STATUS + 1) << "the two DIDs sit side by side";
+    EXPECT_LT((int)DID_GNSS2_STATUS, (int)DID_GPX_FIRST) << "in the IMX block, not the GPX one";
 }
 
 TEST(GnssStatusLayout, StepIdsFitTheOneByteInitStepAndNoneIsZero) {

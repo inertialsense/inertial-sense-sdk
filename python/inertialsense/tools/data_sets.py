@@ -103,6 +103,8 @@ DID_IMU_RAW                     = 97
 
 DID_MAG_CAL_COVERAGE            = 113
 DID_EVB_LUNA_VELOCITY_CONTROL   = 114
+DID_GNSS1_STATUS                = 117
+DID_GNSS2_STATUS                = 118
 
 DID_GPX_DEV_INFO                = 120
 DID_GPX_FLASH_CFG               = 121
@@ -113,8 +115,6 @@ DID_GPX_BIT                     = 125
 DID_GPX_RMC                     = 126
 DID_GPX_PORT_MONITOR            = 127
 DID_CBOR                        = 129
-DID_GNSS1_STATUS                = 130
-DID_GNSS2_STATUS                = 131
 
 NUM_DIDS                        = 132
 

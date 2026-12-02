@@ -3003,8 +3003,8 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "UNUSED_114",                       // 114
     "UNUSED_115",                       // 115
     "UNUSED_116",                       // 116
-    "UNUSED_117",                       // 117
-    "UNUSED_118",                       // 118
+    "DID_GNSS1_STATUS",                 // 117
+    "DID_GNSS2_STATUS",                 // 118
     "DID_EVENT",                        // 119
     "DID_GPX_DEV_INFO",                 // 120
     "DID_GPX_FLASH_CFG",                // 121
@@ -3016,8 +3016,8 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "DID_GPX_PORT_MONITOR",             // 127
     "DID_GPX_SYS_FAULT",                // 128
     "DID_CBOR",                         // 129
-    "DID_GNSS1_STATUS",                 // 130
-    "DID_GNSS2_STATUS"                  // 131
+    "",                                 // 130
+    ""                                  // 131
 };
 
 

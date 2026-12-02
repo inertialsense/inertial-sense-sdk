@@ -202,6 +202,8 @@ typedef uint32_t eDataIDs;
 
 #define DID_MAG_CAL_COVERAGE            (eDataIDs)113   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
 
+#define DID_GNSS1_STATUS                (eDataIDs)117 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
+#define DID_GNSS2_STATUS                (eDataIDs)118 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */
 #define DID_EVENT                       (eDataIDs)119   /**< INTERNAL USE ONLY (did_event_t)*/
 
 #define DID_GPX_FIRST                   (eDataIDs)120   /**< First of GPX DIDs */
@@ -216,8 +218,6 @@ typedef uint32_t eDataIDs;
 #define DID_GPX_SYS_FAULT               (eDataIDs)128   /**< (system_fault_t) System fault information. This is broadcast automatically every 10s if a critical fault is detected. */
 #define DID_GPX_LAST                    128             /**< Last of GPX DIDs */
 #define DID_CBOR                        (eDataIDs)129   /**< (cbor_msg_t) A CBOR message: one CBOR map holding envelope keys and then DID keys (see cbor/cbor_registry.h). Variable length up to ISB_MAX_DATASET_SIZE; sent and requested at offset 0 only. */
-#define DID_GNSS1_STATUS                (eDataIDs)130 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
-#define DID_GNSS2_STATUS                (eDataIDs)131 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */
 
 // Adding a new data id?
 // 1] Add it above and increment the previous number, include the matching data structure type in the comments
@@ -1445,8 +1445,9 @@ typedef struct PACKED {
 
     uint8_t cnoUsed;  //!< Mean carrier to noise ratio of the satellites used in the position solution, in dBHz rounded to the nearest whole dBHz. 0 if satsUsed is 0.
 
-    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< Receiver type and firmware version as one NUL-terminated string, "<type> <firmware>", e.g. "ZED-F9P 1.32", "mosaic-G5 4.14.10". Empty string if
-                                               //!< unknown. Truncated on the right if longer than 23 characters.
+    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< Receiver model and firmware version as one NUL-terminated string, "<model> <version>", for example "ublox 1.00". The model is the IMX GNSS
+                                               //!< engine's name for the receiver family and the version is the first dotted number in the firmware text; either is left out if unknown.
+                                               //!< Truncated on the right if longer than 23 characters.
 
     uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (40 bytes) so that band can be left off.
 
