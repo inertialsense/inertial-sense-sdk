@@ -1383,10 +1383,10 @@ enum eGnssBand {
 
 /** @brief Receiver status bitflags, carried in gnss_status_t.status (DID_GNSS1_STATUS, DID_GNSS2_STATUS). Unless noted, a set bit means the condition is present. */
 enum eGnssRcvrStatus {
-    GNSS_RCVR_STATUS_PHASE_MASK = (int)0x00000007,  //!< Receiver lifecycle phase (see eGnssRcvrPhase)
-    GNSS_RCVR_STATUS_PHASE_OFFSET = 0,              //!< Bit offset of GNSS_RCVR_STATUS_PHASE_MASK within status
-    GNSS_RCVR_STATUS_CONFIG_DEGRADED =
-        (int)0x00000008,  //!< Running, but a configuration step the receiver can run without failed after its retries and was reported as a warning (e.g. no heading). Clears on the next configuration. See initStep.
+    GNSS_RCVR_STATUS_PHASE_MASK = (int)0x00000007,       //!< Receiver lifecycle phase (see eGnssRcvrPhase)
+    GNSS_RCVR_STATUS_PHASE_OFFSET = 0,                   //!< Bit offset of GNSS_RCVR_STATUS_PHASE_MASK within status
+    GNSS_RCVR_STATUS_CONFIG_DEGRADED = (int)0x00000008,  //!< Running, but a configuration step the receiver can run without failed after its retries and was reported as a warning (e.g. no heading).
+                                                         //!< Clears on the next configuration. See initStep.
     GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED = (int)0x00000010,  //!< Correction data is being forwarded to the receiver (the corrections gate is open). Positive polarity: 1 = good.
     GNSS_RCVR_STATUS_DATA_STALE =
         (int)0x00000020,  //!< No valid frame has been decoded from the receiver within the stale threshold (threshold to be set, about 2 s) while in the RUNNING or QUIET phase
