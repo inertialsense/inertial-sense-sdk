@@ -112,7 +112,7 @@ See [ISNtripRoverExampleV3.cpp](ISNtripRoverExampleV3.cpp) for the full, working
 2. Build (F7)
 3. Run executable
    ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\ISNtripRoverExample\VS_project\Release\ISNtripRoverExample.exe COM3
+   C:\inertial-sense-sdk\ExampleProjects\ISNtripRoverExample\VS_project\Release\ISNtripRoverExample.exe COM3 ntrip://user:password@192.168.1.100:7777/mount
    ```
 
 ## Summary
