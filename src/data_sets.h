@@ -1386,7 +1386,7 @@ enum eGnssRcvrStatus {
     GNSS_RCVR_STATUS_PHASE_MASK = (int)0x00000007,  //!< Receiver lifecycle phase (see eGnssRcvrPhase)
     GNSS_RCVR_STATUS_PHASE_OFFSET = 0,              //!< Bit offset of GNSS_RCVR_STATUS_PHASE_MASK within status
     GNSS_RCVR_STATUS_CONFIG_DEGRADED =
-        (int)0x00000008,  //!< Running, but a best-effort configuration step failed after its retries (e.g. no heading). Clears on the next configuration in which every step succeeds. See initStep.
+        (int)0x00000008,  //!< Running, but a configuration step the receiver can run without failed after its retries and was reported as a warning (e.g. no heading). Clears on the next configuration. See initStep.
     GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED = (int)0x00000010,  //!< Correction data is being forwarded to the receiver (the corrections gate is open). Positive polarity: 1 = good.
     GNSS_RCVR_STATUS_DATA_STALE =
         (int)0x00000020,  //!< No valid frame has been decoded from the receiver within the stale threshold (threshold to be set, about 2 s) while in the RUNNING or QUIET phase
@@ -1428,9 +1428,9 @@ typedef struct PACKED {
 
     uint32_t status;  //!< Receiver status bitflags (see eGnssRcvrStatus): [0x00000007] lifecycle phase, [0x00006000] antenna state, remaining bits are single-bit flags
 
-    uint8_t initStep;  //!< Current init stage: the 1-based position in the receiver model's init (configuration) script of the step being run. While in the FAULT phase, the step that failed. While
-                       //!< RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set, the best-effort step that failed. 0 = not in an init script (OFF) or init completed with every step succeeding. Decode
-                       //!< with the model in rcvrInfo.
+    uint8_t initStep;  //!< Current init stage as a step id (the IMX GNSS engine's GnssStep, one vocabulary for every receiver model): the step being run while the receiver is CONFIGURING; the
+                       //!< step that failed while it is in the FAULT phase; the step that last gave a warning while it is RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set. 0 = no step: OFF, or
+                       //!< init completed with no warning.
 
     uint8_t initCount;  //!< Number of times init has had to start over since boot (e.g. after a fault, receiver reset, or reconfigure). 0 = the first init pass, never restarted; any non-zero value
                         //!< means init has restarted at least once. Counts 1..255, then wraps back to 1 (never to 0), so a receiver that keeps restarting keeps showing a changing count. A count that
