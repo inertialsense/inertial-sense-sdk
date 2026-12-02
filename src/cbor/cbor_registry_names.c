@@ -290,6 +290,10 @@ static const cbor_registry_name_t s_enum_rmc_preset[] = {
     { 12, "GPX_IMX" },
     { 13, "GPX_IMX_RTK_DBG" },
 };
+static const cbor_registry_name_t s_enum_rmc_preset_mode[] = {
+    { 0, "REPLACE" },
+    { 1, "ADD" },
+};
 static const cbor_registry_name_t s_enum_nmea_speed_filter[] = {
     { 0, "DEFAULT" },
     { 1, "ENABLE" },
@@ -316,6 +320,7 @@ static const cbor_registry_enum_t s_enums[] = {
     { "ack_type", s_enum_ack_type, sizeof(s_enum_ack_type) / sizeof(s_enum_ack_type[0]) },
     { "route_action", s_enum_route_action, sizeof(s_enum_route_action) / sizeof(s_enum_route_action[0]) },
     { "rmc_preset", s_enum_rmc_preset, sizeof(s_enum_rmc_preset) / sizeof(s_enum_rmc_preset[0]) },
+    { "rmc_preset_mode", s_enum_rmc_preset_mode, sizeof(s_enum_rmc_preset_mode) / sizeof(s_enum_rmc_preset_mode[0]) },
     { "nmea_speed_filter", s_enum_nmea_speed_filter, sizeof(s_enum_nmea_speed_filter) / sizeof(s_enum_nmea_speed_filter[0]) },
 };
 
@@ -336,10 +341,12 @@ static const key_enum_t s_keyEnums[] = {
     { 0xFFFF, 0x9305, 11 },
     { CBOR_DOMAIN_RMC_STORED, 0x8000, 9 },
     { CBOR_DOMAIN_RMC_STORED, 0x8001, 17 },
-    { CBOR_DOMAIN_RMC_STORED, 0x8002, 18 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8002, 19 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8003, 18 },
     { CBOR_DOMAIN_RMC, 0x8000, 9 },
     { CBOR_DOMAIN_RMC, 0x8001, 17 },
-    { CBOR_DOMAIN_RMC, 0x8002, 18 },
+    { CBOR_DOMAIN_RMC, 0x8002, 19 },
+    { CBOR_DOMAIN_RMC, 0x8003, 18 },
     { CBOR_DOMAIN_ROUTE_FILTER, 0x0003, 16 },
 };
 

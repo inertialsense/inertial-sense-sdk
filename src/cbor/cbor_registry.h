@@ -278,6 +278,13 @@ typedef enum
     CBOR_RMC_PRESET_GPX_IMX_RTK_DBG = 13,
 } eCborRmcPreset;
 
+/** Registry enum `rmc_preset_mode` */
+typedef enum
+{
+    CBOR_RMC_PRESET_MODE_REPLACE = 0,
+    CBOR_RMC_PRESET_MODE_ADD = 1,
+} eCborRmcPresetMode;
+
 /** Registry enum `nmea_speed_filter` */
 typedef enum
 {
