@@ -4057,24 +4057,38 @@ typedef struct PACKED
     double  v[24];               //!< Residual value
 } rtk_residual_t;
 
+/** @brief Reason rtksvr_compute_solution() returned without solving a pending rover epoch (rtk_debug_t pos_skip_reason / cmp_skip_reason). */
+typedef enum {
+    RTK_SKIP_REASON_NONE = 0,              //!< No skip recorded
+    RTK_SKIP_REASON_NOT_STARTED = 1,       //!< RTK server not started
+    RTK_SKIP_REASON_ROVER_ARRIVING = 2,    //!< Rover observations still arriving
+    RTK_SKIP_REASON_ROVER_OBS_LOW = 3,     //!< Too few rover observations
+    RTK_SKIP_REASON_BASE_OBS_LOW = 4,      //!< Too few base observations
+    RTK_SKIP_REASON_BASE_ARRIVING = 5,     //!< Compassing: base (GNSS1) observations missing or still arriving
+    RTK_SKIP_REASON_NOT_SYNCED = 6,        //!< Compassing: rover and base observation times differ by more than 0.1 s
+    RTK_SKIP_REASON_ROVER_LIST_ERROR = 7,  //!< Rover observation list failed validation
+    RTK_SKIP_REASON_BASE_LIST_ERROR = 8,   //!< Base observation list failed validation
+    RTK_SKIP_REASON_NO_COMMON_SATS = 9,    //!< No usable rover/base satellite pairs after selection
+} eRtkSkipReason;
+
 /** @brief (DID_RTK_DEBUG) RTK solver debug/diagnostic counters and error flags, reported periodically to help diagnose RTK float/fix solution quality issues (base link age, cycle slips, observation filtering, etc.). Many rtkd_unused* fields are reserved padding preserved for binary layout compatibility. */
 typedef struct PACKED
 {
     gtime_t     time;                   //!< GPS time of debug snapshot
 
-    uint8_t     rtkd_unused8_1;         //!< Reserved/unused (padding)
+    uint8_t epochs_discarded;           //!< Count (wraps at 256) of complete raw GNSS epochs cleared from the RTK input queue before the RTK task consumed them
     uint8_t     code_outlier;           //!< Code residual in float solution too large
     uint8_t     phase_outlier;          //!< Phase residual in float solution too large
-    uint8_t     rtkd_unused8_2;         //!< Reserved/unused (padding)
+    uint8_t pos_epochs_unsolved;        //!< Count (wraps at 256) of RTK positioning rover epochs replaced by the next epoch without having been solved
 
-    uint8_t     rtkd_unused8_3;         //!< Reserved/unused (padding)
-    uint8_t     rtkd_unused8_4;         //!< Reserved/unused (padding)
+    uint8_t cmp_epochs_unsolved;        //!< Count (wraps at 256) of RTK compassing rover epochs replaced by the next epoch without having been solved
+    uint8_t pos_skip_reason;            //!< Last reason (eRtkSkipReason) RTK positioning returned without solving a pending rover epoch
     uint8_t     bad_baseline_holdamb;   //!< Bad baseline during hold ambiguity (may not be needed, consider removing)
-    uint8_t     rtkd_unused8_5;         //!< Reserved/unused (padding)
+    uint8_t cmp_skip_reason;            //!< Last reason (eRtkSkipReason) RTK compassing returned without solving a pending rover epoch
 
     uint8_t     outc_ovfl;              //!< Observation/reject outage counter
-    uint8_t     rtkd_unused8_6;         //!< Reserved/unused (padding)
-    uint8_t     rtkd_unused8_7;         //!< Reserved/unused (padding)
+    uint8_t pos_solves;                 //!< Count (wraps at 256) of RTK positioning solutions computed (rtkpos() calls)
+    uint8_t cmp_solves;                 //!< Count (wraps at 256) of RTK compassing solutions computed (rtkpos() calls)
     uint8_t     large_v2b;              //!< Vector to base distance too large
 
     uint8_t     base_position_update;   //!< Received position of base correction counter
