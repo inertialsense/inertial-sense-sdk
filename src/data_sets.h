@@ -216,6 +216,8 @@ typedef uint32_t eDataIDs;
 #define DID_GPX_SYS_FAULT               (eDataIDs)128   /**< (system_fault_t) System fault information. This is broadcast automatically every 10s if a critical fault is detected. */
 #define DID_GPX_LAST                    128             /**< Last of GPX DIDs */
 #define DID_CBOR                        (eDataIDs)129   /**< (cbor_msg_t) A CBOR message: one CBOR map holding envelope keys and then DID keys (see cbor/cbor_registry.h). Variable length up to ISB_MAX_DATASET_SIZE; sent and requested at offset 0 only. */
+#define DID_GNSS1_STATUS                (eDataIDs)130 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
+#define DID_GNSS2_STATUS                (eDataIDs)131 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */
 
 // Adding a new data id?
 // 1] Add it above and increment the previous number, include the matching data structure type in the comments
@@ -1351,6 +1353,108 @@ typedef struct PACKED
     uint8_t                     hwVersion[10];       //!< GNSS receiver hardware version string
     gnss_extension_ver_t        extension[GNSS_VER_NUM_EXTENSIONS];    //!< Additional 30-byte extension version-info strings reported by the receiver
 } gnss_version_t;
+
+/** @brief Receiver lifecycle phase, carried in the PHASE field of gnss_status_t.status. Mirrors the unified GNSS engine's RxPhase. */
+enum eGnssRcvrPhase {
+    GNSS_RCVR_PHASE_OFF = 0,          //!< No receiver is driven on this index (no model, no port, or disabled)
+    GNSS_RCVR_PHASE_CONFIGURING = 1,  //!< The IMX is configuring the receiver
+    GNSS_RCVR_PHASE_RUNNING = 2,      //!< Configured and producing data; accepts corrections
+    GNSS_RCVR_PHASE_QUIET = 3,        //!< Deliberately silenced; only a reset or reconfigure brings it back
+    GNSS_RCVR_PHASE_UPDATING = 4,     //!< A receiver firmware update holds the link
+    GNSS_RCVR_PHASE_FAULT = 5,        //!< Configuration failed on a required step; it is retried after a back-off
+};
+
+/** @brief Receiver antenna state, carried in the ANTENNA field of gnss_status_t.status. Whether the receiver powers the antenna is a separate flag, GNSS_RCVR_STATUS_ANTENNA_POWERED. */
+enum eGnssRcvrAntenna {
+    GNSS_RCVR_ANTENNA_UNKNOWN = 0,  //!< Not reported by this receiver, or not yet known
+    GNSS_RCVR_ANTENNA_OK = 1,       //!< Antenna detected, no fault
+    GNSS_RCVR_ANTENNA_OPEN = 2,     //!< Antenna or cable open circuit (not connected)
+    GNSS_RCVR_ANTENNA_SHORT = 3,    //!< Antenna or cable short circuit
+};
+
+/** @brief Frequency band of a tracked signal, the second index of gnss_status_t.band. Groups the per-constellation signal IDs (see eSatSvSigId) by carrier frequency. */
+enum eGnssBand {
+    GNSS_BAND_L1 = 0,     //!< 1561-1602 MHz: GPS L1 C/A, SBAS L1, Galileo E1, BeiDou B1C and B1I, QZSS L1 C/A and L1S, GLONASS L1OF
+    GNSS_BAND_L2 = 1,     //!< 1227-1246 MHz: GPS L2C, SBAS L2, QZSS L2C, GLONASS L2OF
+    GNSS_BAND_L5 = 2,     //!< 1176 MHz: GPS L5, SBAS L5, Galileo E5a, BeiDou B2a, QZSS L5, NavIC L5
+    GNSS_BAND_E5B = 3,    //!< 1207 MHz: Galileo E5b, BeiDou B2I (B2 D1/D2)
+    GNSS_BAND_COUNT = 4,  //!< Number of bands
+};
+
+/** @brief Receiver status bitflags, carried in gnss_status_t.status (DID_GNSS1_STATUS, DID_GNSS2_STATUS). Unless noted, a set bit means the condition is present. */
+enum eGnssRcvrStatus {
+    GNSS_RCVR_STATUS_PHASE_MASK = (int)0x00000007,  //!< Receiver lifecycle phase (see eGnssRcvrPhase)
+    GNSS_RCVR_STATUS_PHASE_OFFSET = 0,              //!< Bit offset of GNSS_RCVR_STATUS_PHASE_MASK within status
+    GNSS_RCVR_STATUS_CONFIG_DEGRADED =
+        (int)0x00000008,  //!< Running, but a best-effort configuration step failed after its retries (e.g. no heading). Clears on the next configuration in which every step succeeds. See initStep.
+    GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED = (int)0x00000010,  //!< Correction data is being forwarded to the receiver (the corrections gate is open). Positive polarity: 1 = good.
+    GNSS_RCVR_STATUS_DATA_STALE =
+        (int)0x00000020,  //!< No valid frame has been decoded from the receiver within the stale threshold (threshold to be set, about 2 s) while in the RUNNING or QUIET phase
+    GNSS_RCVR_STATUS_RX_OVERRUN = (int)0x00000040,          //!< The receiver's receive path overran (data was lost between the receiver and the IMX)
+    GNSS_RCVR_STATUS_TX_LIMITED = (int)0x00000080,          //!< The transmit path to the receiver is limited (commands or corrections could not all be sent)
+    GNSS_RCVR_STATUS_TIME_FAULT = (int)0x00000100,          //!< The receiver reports a fault in its time (e.g. time not set, or inconsistent with its PPS)
+    GNSS_RCVR_STATUS_PPS_FAULT = (int)0x00000200,           //!< The receiver's PPS timepulse has not been received or is in error
+    GNSS_RCVR_STATUS_CRITICAL_FAULT = (int)0x00000400,      //!< The receiver reports a critical fault in its own system (e.g. a reset or crash of the receiver)
+    GNSS_RCVR_STATUS_GENERAL_FAULT = (int)0x00000800,       //!< The receiver reports another fault that is not covered by a more specific bit
+    GNSS_RCVR_STATUS_FW_UPDATE_REQUIRED = (int)0x00001000,  //!< The receiver is faulting in a way that its firmware update is required to clear
+    GNSS_RCVR_STATUS_ANTENNA_MASK = (int)0x00006000,        //!< Receiver antenna state (see eGnssRcvrAntenna)
+    GNSS_RCVR_STATUS_ANTENNA_OFFSET = 13,                   //!< Bit offset of GNSS_RCVR_STATUS_ANTENNA_MASK within status
+    GNSS_RCVR_STATUS_ANTENNA_POWERED = (int)0x00008000,  //!< The receiver is supplying power (bias) to the antenna, i.e. an active antenna with antenna power enabled. 0 = not powered, or not known.
+                                                         //!< Independent of the ANTENNA field, so it can be set with OPEN or SHORT.
+    // bits 16..31 reserved, always 0
+
+    GNSS_RCVR_STATUS_FAULT_MASK = (int)(GNSS_RCVR_STATUS_RX_OVERRUN | GNSS_RCVR_STATUS_TX_LIMITED | GNSS_RCVR_STATUS_TIME_FAULT | GNSS_RCVR_STATUS_PPS_FAULT | GNSS_RCVR_STATUS_CRITICAL_FAULT |
+                                        GNSS_RCVR_STATUS_GENERAL_FAULT),  //!< Mask of the receiver-reported fault bits
+};
+
+#define GNSS_STATUS_RCVR_INFO_LEN 24  //!< Size of gnss_status_t.rcvrInfo, including the terminating NUL
+#define GNSS_STATUS_NUM_CONST     7   //!< Constellations in gnss_status_t.band, first index = gnssId - SAT_SV_GNSS_ID_GPS: GPS, SBAS, Galileo, BeiDou, QZSS, GLONASS, NavIC. IMES is not reported.
+
+/** @brief Tracked satellites and their signal strength for one constellation and frequency band, one entry of gnss_status_t.band. */
+typedef struct PACKED {
+    uint8_t count;  //!< Satellites of this constellation with at least one signal in this band currently tracked (a satellite tracking two signals in the band counts once)
+    uint8_t cno;    //!< Mean carrier to noise ratio of those tracked signals, in dBHz rounded to the nearest whole dBHz. 0 if count is 0.
+} gnss_status_band_t;
+
+/**
+ * @brief (DID_GNSS1_STATUS, DID_GNSS2_STATUS) GNSS receiver status and diagnostics for the receiver feeding GNSS index 1 or 2.
+ * Generalized across all receiver models (u-blox, Septentrio, GPX, NMEA, ...); a field a model cannot supply holds its documented
+ * "unknown" value. Sent on change and at a low periodic rate, not at navigation rate. Position and fix stay in DID_GNSSn_POS;
+ * per-satellite and per-signal detail stays in DID_GNSSn_SAT and DID_GNSSn_SIG. Satellite counts and C/N0 are summarized here.
+ */
+typedef struct PACKED {
+    uint32_t
+        timeOfWeekMs;  //!< GPS time of week (since Sunday morning) of this report, in milliseconds. Local system time in ms when the receiver's time is not valid (see GNSS_RCVR_STATUS_TIME_FAULT).
+
+    uint32_t status;  //!< Receiver status bitflags (see eGnssRcvrStatus): [0x00000007] lifecycle phase, [0x00006000] antenna state, remaining bits are single-bit flags
+
+    uint8_t initStep;  //!< Current init stage: the 1-based position in the receiver model's init (configuration) script of the step being run. While in the FAULT phase, the step that failed. While
+                       //!< RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set, the best-effort step that failed. 0 = not in an init script (OFF) or init completed with every step succeeding. Decode
+                       //!< with the model in rcvrInfo.
+
+    uint8_t initCount;  //!< Number of times init has had to start over since boot (e.g. after a fault, receiver reset, or reconfigure). 0 = the first init pass, never restarted; any non-zero value
+                        //!< means init has restarted at least once. Counts 1..255, then wraps back to 1 (never to 0), so a receiver that keeps restarting keeps showing a changing count. A count that
+                        //!< keeps changing while initStep stays the same points at that step.
+
+    uint16_t rxErrorCount;  //!< Count of frames from the receiver that failed checksum or parsing since boot (wraps). Use the change between reports to see a rate.
+
+    uint8_t satsTracked;  //!< Number of satellites currently tracked: satellites in DID_GNSSn_SAT with a non-zero carrier to noise ratio and a known elevation, i.e. elev > -90 degrees (receivers
+                          //!< report -90 (GPX) or -91 (u-blox) when the elevation is unknown, and those satellites are not counted)
+
+    uint8_t satsUsed;  //!< Number of satellites used in the position solution (same as gnss_pos_t.satsUsed, repeated so this message stands alone)
+
+    uint8_t cnoUsed;  //!< Mean carrier to noise ratio of the satellites used in the position solution, in dBHz rounded to the nearest whole dBHz. 0 if satsUsed is 0.
+
+    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< Receiver type and firmware version as one NUL-terminated string, "<type> <firmware>", e.g. "ZED-F9P 1.32", "mosaic-G5 4.14.10". Empty string if
+                                               //!< unknown. Truncated on the right if longer than 23 characters.
+
+    uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (40 bytes) so that band can be left off.
+
+    gnss_status_band_t band[GNSS_STATUS_NUM_CONST]
+                           [GNSS_BAND_COUNT];  //!< OPTIONAL TAIL: the message may be sent without this array (the message is then 40 bytes). Tracked satellite count and mean carrier to noise ratio
+                                               //!< per constellation and frequency band, indexed [gnssId - SAT_SV_GNSS_ID_GPS][eGnssBand]. Only satellites that count as tracked (see satsTracked) are
+                                               //!< included. Derived from DID_GNSSn_SIG, with the elevation check taken from DID_GNSSn_SAT.
+} gnss_status_t;
 
 /** @brief (DID_INL2_STATES) INL2 - INS Extended Kalman Filter (EKF) navigation states: attitude, velocity, and position in the ECEF frame, plus estimated sensor biases and magnetic field model parameters. */
 typedef struct PACKED
@@ -5677,6 +5781,7 @@ typedef union PACKED
     gnss_sat_t                      gnssSat;        //!< DID_GNSS1_SAT / DID_GNSS2_SAT
     gnss_sig_t                      gnssSig;        //!< DID_GNSS1_SIG / DID_GNSS2_SIG
     gnss_version_t                  gnssVer;        //!< DID_GNSS1_VERSION / DID_GNSS2_VERSION
+    gnss_status_t gnssStatus;                       //!< DID_GNSS1_STATUS / DID_GNSS2_STATUS
     gnss_rtk_rel_t                  gnssRtkRel;     //!< DID_GNSS1_RTK_POS_REL / DID_GNSS2_RTK_CMP_REL
     gnss_rtk_misc_t                 gnssRtkMisc;    //!< DID_GNSS1_RTK_POS_MISC / DID_GNSS2_RTK_CMP_MISC
     inl2_states_t                   inl2States;     //!< DID_INL2_STATES

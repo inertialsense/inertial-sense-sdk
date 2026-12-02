@@ -113,6 +113,8 @@ DID_GPX_BIT                     = 125
 DID_GPX_RMC                     = 126
 DID_GPX_PORT_MONITOR            = 127
 DID_CBOR                        = 129
+DID_GNSS1_STATUS                = 130
+DID_GNSS2_STATUS                = 131
 
 NUM_DIDS                        = 132
 
@@ -137,6 +139,8 @@ did_name_lookup = {
  DID_GNSS2_SAT : "gnss2Sat",
  DID_GNSS1_VERSION : "gnss1Version",
  DID_GNSS2_VERSION : "gnss2Version",
+ DID_GNSS1_STATUS : "gnss1Status",
+ DID_GNSS2_STATUS : "gnss2Status",
  DID_MAG_CAL : "magCal",
  DID_GNSS1_RTK_POS_REL : "gnss1RtkPosRel",
  DID_GNSS2_RTK_CMP_REL : "gnss2RtkCmpRel",
