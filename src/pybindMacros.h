@@ -11,7 +11,7 @@
  * intentionally not (yet) exposed to Python -- left in place as a record of what was considered.
  *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2024 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "data_sets.h"
@@ -108,9 +108,9 @@ PYBIND11_NUMPY_DTYPE(gpx_bit_t, results, command, port, testMode, state, detecte
 PYBIND11_NUMPY_DTYPE(gtime_t, time, sec);
 PYBIND11_NUMPY_DTYPE(rtk_state_t, time, rp_ecef, rv_ecef, ra_ecef, bp_ecef, bv_ecef, qr, b, qb, sat_id);
 PYBIND11_NUMPY_DTYPE(rtk_residual_t, time, nv, sat_id_i, sat_id_j, type, v);                    
-PYBIND11_NUMPY_DTYPE(rtk_debug_t, time, rtkd_unused8_1, code_outlier, phase_outlier, rtkd_unused8_2,
-                        rtkd_unused8_3, rtkd_unused8_4, bad_baseline_holdamb, rtkd_unused8_5,
-                        outc_ovfl, rtkd_unused8_6, rtkd_unused8_7, large_v2b,
+PYBIND11_NUMPY_DTYPE(rtk_debug_t, time, epochs_discarded, code_outlier, phase_outlier, pos_epochs_unsolved,
+                        cmp_epochs_unsolved, pos_skip_reason, bad_baseline_holdamb, cmp_skip_reason,
+                        outc_ovfl, pos_solves, cmp_solves, large_v2b,
                         base_position_update, rover_position_error, reset_bias, rtkd_unused8_8,
                         pos_variance,
                         diff_age_error, rtkd_unused8_9, rover_packet_age_ms, base_packet_age_ms,
