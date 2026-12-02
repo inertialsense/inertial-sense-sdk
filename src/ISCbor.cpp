@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cctype>
 
+#include <algorithm>
 #include "ISCbor.h"
 #include "ISComm.h"
 #include "ISConstants.h"
@@ -149,6 +150,9 @@ std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
     env.hasReqId = true;
     env.reqId = reqId;
     env.noTime = omitTime;
+    env.routeDepth = (uint8_t)std::min<size_t>(routePorts.size(), CBOR_ROUTE_MAX);
+    for (uint8_t i = 0; i < env.routeDepth; i++)
+        env.route[i] = routePorts[i];
 
     cbor_map_writer_t w;
     if (!cbor_map_begin(&w, buf.data(), buf.data() + buf.size()))

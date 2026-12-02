@@ -36,6 +36,13 @@ public:
     CborRequest& to(uint64_t dstFilter) { dst = dstFilter; return *this; }
     /** @brief Sets MSG_ACK_TYPE (eCborAckType). */
     CborRequest& ack(uint8_t ackType) { this->ackType = ackType; return *this; }
+    /**
+     * @brief Sets MSG_ROUTE, as a forwarder does: the device keys what the request creates by the route and puts the route
+     *        on its replies and streamed messages.
+     * @param ports  the route, outermost forwarder last (at most CBOR_ROUTE_MAX entries)
+     * @return this request
+     */
+    CborRequest& route(const std::vector<uint8_t>& ports) { routePorts = ports; return *this; }
     /** @brief Asks for no time on the reply (MSG_OPTION_NO_TIME). */
     CborRequest& noTime() { omitTime = true; return *this; }
 
@@ -107,6 +114,7 @@ public:
     std::optional<uint64_t>                                 dst;            //!< MSG_DST_DEV_FILTER, if set
     uint8_t                                                 ackType = CBOR_ACK_TYPE_ACK_MINIMAL;    //!< MSG_ACK_TYPE
     bool                                                    omitTime = false;   //!< MSG_OPTION_NO_TIME
+    std::vector<uint8_t>                                    routePorts;         //!< MSG_ROUTE, if any
     std::vector<std::pair<uint16_t, std::vector<uint8_t>>>  options;        //!< Envelope option key and its encoded value
     std::vector<std::pair<uint16_t, std::vector<uint8_t>>>  entries;        //!< DID key and its encoded value
 };
