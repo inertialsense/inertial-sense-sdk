@@ -1,6 +1,6 @@
 /**
  * @file rmc.h
- * @brief RMC: domain. Field keys.
+ * @brief RMC: domain, served by IMX-5, IMX-6, GPX-1. Field keys.
  *
  * Generated from the CBOR key registry by is-common scripts/cbor_registry.py -- do not edit.
  *

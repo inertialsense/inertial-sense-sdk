@@ -60,8 +60,8 @@ extern "C" {
 #define CBOR_DID_NMEA_POWTLV                         0x3F13   //!< NMEA_POWTLV: NMEA sentence pseudo-DID (an RMC subscription key)
 #define CBOR_DID_NMEA_PGNSSP                         0x3F14   //!< NMEA_PGNSSP: NMEA sentence pseudo-DID (an RMC subscription key)
 #define CBOR_DOMAIN_CAPABILITIES                     0x7FFC   //!< CAPABILITIES: domain, served by IMX-5, IMX-6, GPX-1
-#define CBOR_DOMAIN_RMC_STORED                       0x7FFD   //!< RMC_STORED: domain, served by IMX-5, IMX-6
-#define CBOR_DOMAIN_RMC                              0x7FFE   //!< RMC: domain
+#define CBOR_DOMAIN_RMC_STORED                       0x7FFD   //!< RMC_STORED: domain, served by IMX-5, IMX-6, GPX-1
+#define CBOR_DOMAIN_RMC                              0x7FFE   //!< RMC: domain, served by IMX-5, IMX-6, GPX-1
 #define CBOR_DOMAIN_ROUTE_FILTER                     0x7FFF   //!< ROUTE_FILTER: domain, served by IMX-5, IMX-6
 /** @} */
 
@@ -274,6 +274,8 @@ typedef enum
     CBOR_RMC_PRESET_ALLAN_VARIANCE_IMUS = 9,
     CBOR_RMC_PRESET_GNSS = 10,
     CBOR_RMC_PRESET_GPX_PPD = 11,
+    CBOR_RMC_PRESET_GPX_IMX = 12,
+    CBOR_RMC_PRESET_GPX_IMX_RTK_DBG = 13,
 } eCborRmcPreset;
 
 /** Registry enum `nmea_speed_filter` */

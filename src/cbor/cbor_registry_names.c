@@ -287,6 +287,8 @@ static const cbor_registry_name_t s_enum_rmc_preset[] = {
     { 9, "ALLAN_VARIANCE_IMUS" },
     { 10, "GNSS" },
     { 11, "GPX_PPD" },
+    { 12, "GPX_IMX" },
+    { 13, "GPX_IMX_RTK_DBG" },
 };
 static const cbor_registry_name_t s_enum_nmea_speed_filter[] = {
     { 0, "DEFAULT" },
