@@ -37,6 +37,7 @@
  * ways that are easy to get wrong. Deleted copy ops, defaulted move
  * ops.
  *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -1011,18 +1012,6 @@ private:
     // lightly documented; full responsibility split + invariants live
     // in the .cpp.
 
-    /**
-     * Finishes constructing a reader given an opened source. Reads
-     * the `.idx` sidecar (if present), populates the in-memory
-     * record vector + byDid_ map, and derives the device id.
-     *
-     * @param raw      Opened byte source for the `.raw` segment.
-     * @param rawPath  Path the segment was opened from; used for
-     *                 sidecar discovery and filename-based device-id
-     *                 fallback.
-     * @return         A fully-initialized reader, or an `ISError`
-     *                 if `.idx` parsing reports `Corrupted`.
-     */
     static ISExpected<ISLogReader>
         construct(std::unique_ptr<ISLogSource> raw,
                   const std::filesystem::path& rawPath,

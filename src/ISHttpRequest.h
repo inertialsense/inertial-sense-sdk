@@ -2,8 +2,13 @@
  * @file ISHttpRequest.h
  * @brief Lightweight HTTP client using tcpPort infrastructure
  *
+ * ISHttpRequest is a static helper that builds HTTP/1.1 requests and parses the responses over a TCP port from
+ * TcpPortFactory, so the SDK can reach REST services such as the manufacturing and calibration databases without an
+ * external HTTP library. Requests are synchronous and block the calling thread for up to the given timeout, so callers
+ * run them off the GUI thread.
+ *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_SDK_ISHTTPREQUEST_H
@@ -79,11 +84,9 @@ private:
     static std::string buildRequest(const std::string& method, const std::string& host, const std::string& path,
                                     const std::string& contentType, const std::string& body);
 
-    /** Parses url, opens a tcpPort connection, sends the request, and returns the parsed Response. */
     static Response sendRequest(const std::string& url, const std::string& method,
                                 const std::string& contentType, const std::string& body, int timeoutMs);
 
-    /** Reads and parses an HTTP status line, headers, and body from an already-connected port. */
     static Response parseResponse(port_handle_t port, int timeoutMs);
 };
 
