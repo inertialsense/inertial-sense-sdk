@@ -34,6 +34,10 @@ public:
     gnss_rtk_rel_t   rel = {};
     double lastImxUptime = 0;
     double lastGpxUptime = 0;
+    bool ntripStarted = false;          // true once the initial ntrip.connect() has been attempted
+    bool ntripWasConnected = false;
+    std::string lastNtripMsg;           // last NTRIP status message printed (to avoid repeating it every loop)
+    time_t lastNtripMsgTime = 0;
 
     NtripRover(const std::string& serPort, const std::string& ntrip_url) : ISDevice(), ntripUrl(ntrip_url) {
         // bind to the physical serial port (hardware) and assign to the device
@@ -67,13 +71,38 @@ public:
     bool step() override {
         if ((GNSS_STATUS_FIX_MASK & gps.status) >= GNSS_STATUS_FIX_3D) {
             // Once we have a GNSS position, we can start to do NTRIP things...
-            if (!ntrip.isConnected())
-                ntrip.connect(ntripUrl);    // if we're not connected, connect
-            else
-                ntrip.step();               // if we are connected, call the CorrectionService's step() function to process and forward received data from the service
+            if (!ntripStarted) {
+                ntripStarted = true;
+                ntrip.connect(ntripUrl);    // connect once; if it fails, ntrip.step() below retries with its own backoff
+            }
+            ntrip.step();                   // process and forward received data; also reconnects (with backoff) if the connection is down
+            reportNtripStatus();
         }
 
         return ISDevice::step();            // call the parent's step() function to do all the usual ISDevice functions
+    }
+
+    /**
+     * Prints the NTRIP connection state when it changes, and repeats an unresolved failure at most
+     * every NTRIP_REPORT_INTERVAL_S seconds, so a persistent failure is visible without flooding the console.
+     */
+    void reportNtripStatus() {
+        static const int NTRIP_REPORT_INTERVAL_S = 10;
+        time_t now = time(NULLPTR);
+        if (ntrip.isConnected()) {
+            if (!ntripWasConnected)
+                printf("NTRIP: connected to caster\n");
+            ntripWasConnected = true;
+            lastNtripMsg.clear();
+            return;
+        }
+        ntripWasConnected = false;
+        const std::string& msg = ntrip.getLastResultString();
+        if (!msg.empty() && ((msg != lastNtripMsg) || (now - lastNtripMsgTime >= NTRIP_REPORT_INTERVAL_S))) {
+            printf("NTRIP: %s\n", msg.c_str());
+            lastNtripMsg = msg;
+            lastNtripMsgTime = now;
+        }
     }
 
     int onIsbDataHandler(p_data_t* data, port_handle_t port) override {
