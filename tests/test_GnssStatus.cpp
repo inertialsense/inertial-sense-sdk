@@ -17,6 +17,7 @@
 #include <string>
 
 #include "ISDataMappings.h"
+#include "ISStatusDecode.h"
 #include "data_sets.h"
 
 namespace {
@@ -149,4 +150,43 @@ TEST(GnssStatusMapping, ReceiverInfoStringAndStatusRoundTripThroughTheMapping) {
     gnss_status_t parsed = {};
     ASSERT_TRUE(cISDataMappings::StringToData("0x12", 4, nullptr, (uint8_t*)&parsed, map->at("status"), 0));
     EXPECT_EQ(parsed.status, 18u);
+}
+
+TEST(GnssStatusDecode, EveryStepIdIsNamedAfterItsEnumerator) {
+    const status_field_decode_t* dec = GetStatusDecodeByField("gnssInitStep");
+    ASSERT_NE(dec, nullptr);
+    EXPECT_NE(RenderStatusFromDecode(*dec, (uint32_t)gnss::GnssStep::SetNavRate).find("SetNavRate"), std::string::npos);
+    EXPECT_NE(RenderStatusFromDecode(*dec, (uint32_t)gnss::GnssStep::VerifyConfig).find("VerifyConfig"), std::string::npos);
+    EXPECT_NE(RenderStatusFromDecode(*dec, (uint32_t)gnss::GnssStep::StartBuiltInTest).find("StartBuiltInTest"), std::string::npos);
+    for (uint32_t id = 1; id <= (uint32_t)gnss::GnssStep::StartBuiltInTest; id++) EXPECT_FALSE(RenderStatusFromDecode(*dec, id).empty()) << "step id " << id << " has no name";
+}
+
+TEST(GnssStatusDecode, StatusRendersThePhaseTheAntennaAndTheFlagsThatAreSet) {
+    const status_field_decode_t* dec = GetStatusDecodeByField("gnssRcvrStatus");
+    ASSERT_NE(dec, nullptr);
+    const uint32_t status = GNSS_RCVR_PHASE_RUNNING | GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED | GNSS_RCVR_STATUS_RX_OVERRUN | ((uint32_t)GNSS_RCVR_ANTENNA_OPEN << GNSS_RCVR_STATUS_ANTENNA_OFFSET) |
+                            GNSS_RCVR_STATUS_ANTENNA_POWERED;
+    const std::string text = RenderStatusFromDecode(*dec, status);
+    EXPECT_NE(text.find("Phase: running"), std::string::npos) << text;
+    EXPECT_NE(text.find("Correction data is being forwarded"), std::string::npos) << text;
+    EXPECT_NE(text.find("receive path overran"), std::string::npos) << text;
+    EXPECT_NE(text.find("Antenna: open circuit"), std::string::npos) << text;
+    EXPECT_NE(text.find("supplies power to the antenna"), std::string::npos) << text;
+    EXPECT_EQ(text.find("PPS"), std::string::npos) << "a flag that is not set is not listed";
+    EXPECT_NE((uint32_t)(dec->errorMask & GNSS_RCVR_STATUS_RX_OVERRUN), 0u) << "the receiver-reported faults are errors";
+}
+
+TEST(GnssStatusDecode, BothDidsRouteToTheTablesAndTheMappedFieldsRenderThem) {
+    for (uint32_t did : {(uint32_t)DID_GNSS1_STATUS, (uint32_t)DID_GNSS2_STATUS}) {
+        EXPECT_EQ(GetStatusDecode(did, "status"), GetStatusDecodeByField("gnssRcvrStatus"));
+        EXPECT_EQ(GetStatusDecode(did, "initStep"), GetStatusDecodeByField("gnssInitStep"));
+
+        const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(did);
+        ASSERT_NE(map, nullptr);
+        const data_info_t& step = map->at("initStep");
+        const std::string name = step.renderExtended(step, std::any((uint8_t)gnss::GnssStep::Identify), 0, 0);
+        EXPECT_NE(name.find("Identify"), std::string::npos) << name;
+        const data_info_t& status = map->at("status");
+        EXPECT_NE(status.renderExtended(status, std::any((uint32_t)GNSS_RCVR_PHASE_FAULT), 0, 0).find("Phase: fault"), std::string::npos);
+    }
 }

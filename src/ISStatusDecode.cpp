@@ -574,6 +574,64 @@ status_field_decode_t buildGnssStatus2Decode()
 }
 
 /**
+ * @brief GNSS receiver status decode table (eGnssRcvrStatus), for gnss_status_t.status (DID_GNSS1_STATUS, DID_GNSS2_STATUS).
+ *
+ * Registered under the key "gnssRcvrStatus" (the on-wire field name "status" is shared with other DIDs). The lifecycle phase
+ * and the antenna state are Enum sub-fields; every other bit is a flag, and the receiver-reported faults are errors.
+ *
+ * @return decode table
+ */
+status_field_decode_t buildGnssRcvrStatusDecode() {
+    using K = eStatusSubfieldKind;
+    status_field_decode_t d;
+    d.fieldName = "status";  // on-wire field name (the registry key is "gnssRcvrStatus")
+    d.errorMask = (uint32_t)GNSS_RCVR_STATUS_FAULT_MASK;
+
+    auto enumField = [](const char* name, uint32_t mask, std::vector<status_value_label_t> values) {
+        status_subfield_t s;
+        s.name = name;
+        s.kind = K::Enum;
+        s.mask = mask;
+        s.shift = maskShift(mask);
+        s.values = std::move(values);
+        return s;
+    };
+
+    d.subfields.push_back(enumField("Phase", (uint32_t)GNSS_RCVR_STATUS_PHASE_MASK,
+                                    {
+                                        {(uint32_t)GNSS_RCVR_PHASE_OFF, "Off", "Phase: off (no receiver is driven)", false},
+                                        {(uint32_t)GNSS_RCVR_PHASE_CONFIGURING, "Configuring", "Phase: configuring the receiver", false},
+                                        {(uint32_t)GNSS_RCVR_PHASE_RUNNING, "Running", "Phase: running", false},
+                                        {(uint32_t)GNSS_RCVR_PHASE_QUIET, "Quiet", "Phase: quiet (output deliberately stopped)", false},
+                                        {(uint32_t)GNSS_RCVR_PHASE_UPDATING, "Updating", "Phase: receiver firmware update in progress", false},
+                                        {(uint32_t)GNSS_RCVR_PHASE_FAULT, "Fault", "Phase: fault (configuration failed, will retry)", true},
+                                    }));
+    d.subfields.back().isError = true;  // the Fault value is an error; the sub-field carries one
+
+    d.subfields.push_back(bitField("Config degraded", GNSS_RCVR_STATUS_CONFIG_DEGRADED, false, "0x00000008 - Running, but a configuration step the receiver can run without failed (see initStep)"));
+    d.subfields.push_back(bitField("Corrections accepted", GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED, false, "0x00000010 - Correction data is being forwarded to the receiver"));
+    d.subfields.push_back(bitField("Data stale", GNSS_RCVR_STATUS_DATA_STALE, true, "0x00000020 - No valid frame from the receiver within the stale threshold"));
+    d.subfields.push_back(bitField("Rx overrun", GNSS_RCVR_STATUS_RX_OVERRUN, true, "0x00000040 - The receiver's receive path overran"));
+    d.subfields.push_back(bitField("Tx limited", GNSS_RCVR_STATUS_TX_LIMITED, true, "0x00000080 - The transmit path to the receiver is limited"));
+    d.subfields.push_back(bitField("Time fault", GNSS_RCVR_STATUS_TIME_FAULT, true, "0x00000100 - The receiver reports a fault in its time"));
+    d.subfields.push_back(bitField("PPS fault", GNSS_RCVR_STATUS_PPS_FAULT, true, "0x00000200 - The receiver's PPS timepulse is missing or in error"));
+    d.subfields.push_back(bitField("Critical fault", GNSS_RCVR_STATUS_CRITICAL_FAULT, true, "0x00000400 - The receiver reports a critical fault in its own system"));
+    d.subfields.push_back(bitField("General fault", GNSS_RCVR_STATUS_GENERAL_FAULT, true, "0x00000800 - The receiver reports another fault"));
+    d.subfields.push_back(bitField("FW update required", GNSS_RCVR_STATUS_FW_UPDATE_REQUIRED, true, "0x00001000 - A firmware update is required to clear the receiver's fault"));
+
+    d.subfields.push_back(enumField("Antenna", (uint32_t)GNSS_RCVR_STATUS_ANTENNA_MASK,
+                                    {
+                                        {(uint32_t)GNSS_RCVR_ANTENNA_UNKNOWN, "Unknown", "Antenna: not reported", false},
+                                        {(uint32_t)GNSS_RCVR_ANTENNA_OK, "OK", "Antenna: detected, no fault", false},
+                                        {(uint32_t)GNSS_RCVR_ANTENNA_OPEN, "Open", "Antenna: open circuit (not connected)", true},
+                                        {(uint32_t)GNSS_RCVR_ANTENNA_SHORT, "Short", "Antenna: short circuit", true},
+                                    }));
+    d.subfields.back().isError = true;
+    d.subfields.push_back(bitField("Antenna powered", GNSS_RCVR_STATUS_ANTENNA_POWERED, false, "0x00008000 - The receiver supplies power to the antenna"));
+    return d;
+}
+
+/**
  * @brief GPX status decode table (eGpxStatus).
  *
  * Registered under key "gpxStatus" (field "status").
@@ -799,6 +857,65 @@ status_field_decode_t buildGnssLastResetCauseDecode()
         "RTKEphMissing"
     };
     return makeScalarEnum("gnssLastResetCause", rstReasons, 13);  // legacy bound: msgIdx < cxdRst_Max(13)
+}
+
+/**
+ * @brief GNSS receiver step decode table (gnss::GnssStep), for gnss_status_t.initStep (DID_GNSS1_STATUS, DID_GNSS2_STATUS).
+ *
+ * A scalar enum whose labels are the enumerator names, so a host shows the step by name without knowing which receiver
+ * model ran it. The names are in enumerator order and must stay so; a unit test checks the count against the enum.
+ *
+ * @return decode table
+ */
+status_field_decode_t buildGnssInitStepDecode() {
+    static const char* const steps[] = {"None",
+                                        "StartConfiguration",
+                                        "PowerUp",
+                                        "LinkToFactoryRate",
+                                        "FindReceiverRate",
+                                        "EnterCmdMode",
+                                        "SetReceiverRate",
+                                        "LinkToOperatingRate",
+                                        "WaitForReceiver",
+                                        "Identify",
+                                        "StopNavigation",
+                                        "ReachSecondary",
+                                        "ConfirmSecondary",
+                                        "IdentifySecondary",
+                                        "ReleaseSecondary",
+                                        "ConfirmReleased",
+                                        "StartNavigation",
+                                        "CheckCompatible",
+                                        "SetNavRate",
+                                        "SetConstellations",
+                                        "SetDynamics",
+                                        "SetElevationMask",
+                                        "SetCompassing",
+                                        "SetTimepulse",
+                                        "SetBaseMode",
+                                        "SetPortProtocols",
+                                        "EnableSolutionOutput",
+                                        "EnableSatelliteOutput",
+                                        "EnableRawOutput",
+                                        "EnableRelativeOutput",
+                                        "EnableTimingOutput",
+                                        "EnableCorrectionsOutput",
+                                        "EnableDiagnosticOutput",
+                                        "ClearUnusedOutput",
+                                        "PushSettings",
+                                        "RequestState",
+                                        "WaitForState",
+                                        "VerifyConfig",
+                                        "ResetSoft",
+                                        "ResetHard",
+                                        "StopOutput",
+                                        "StopConfiguring",
+                                        "SetStaticPosition",
+                                        "SetStaticMode",
+                                        "SetRoverMode",
+                                        "StartBuiltInTest"};
+    static_assert(sizeof(steps) / sizeof(steps[0]) == (size_t)gnss::GnssStep::StartBuiltInTest + 1, "one name per gnss::GnssStep");
+    return makeScalarEnum("gnssInitStep", steps, (uint32_t)(sizeof(steps) / sizeof(steps[0])));
 }
 
 // --- IMX built-in-test fields (DID_BIT) -------------------------------------------------------
@@ -1656,6 +1773,8 @@ const std::map<std::string, status_field_decode_t>& registry()
         m.emplace("gnssStatus",         buildGnssStatusDecode());
         m.emplace("status2",           buildGnssStatus2Decode());
         m.emplace("gpxStatus",          buildGpxStatusDecode());
+        m.emplace("gnssRcvrStatus", buildGnssRcvrStatusDecode());
+        m.emplace("gnssInitStep", buildGnssInitStepDecode());
         m.emplace("gpxHdwStatus",       buildGpxHdwStatusDecode());
         m.emplace("gnssInitState",      buildGnssInitStateDecode());
         m.emplace("gnssRunState",       buildGnssRunStateDecode());
@@ -1795,6 +1914,10 @@ const status_field_decode_t* GetStatusDecode(uint32_t did, const std::string& fi
                fieldName.compare(fieldName.size() - s.size(), s.size(), s) == 0;
     };
 
+    if (did == DID_GNSS1_STATUS || did == DID_GNSS2_STATUS) {
+        if (fieldName == "status") return GetStatusDecodeByField("gnssRcvrStatus");
+        if (fieldName == "initStep") return GetStatusDecodeByField("gnssInitStep");
+    }
     if (did == DID_GPX_STATUS)
     {
         if (fieldName == "status")    return GetStatusDecodeByField("gpxStatus");

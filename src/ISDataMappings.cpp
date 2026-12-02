@@ -602,10 +602,52 @@ std::string renderGnssStatus2(const data_info_t& info, std::any value, int array
     }
 }
 
+/**
+ * @brief a custom data renderer for gnss_status_t.status (lifecycle phase, antenna state and receiver fault flags)
+ * @param info   the field being rendered; must be the 32-bit "status" of DID_GNSS1_STATUS or DID_GNSS2_STATUS
+ * @param value  the field's raw value
+ * @param arrayIdx  unused
+ * @param flags     unused
+ * @return the decoded flags, one line each, or an empty string if @p info is not that field
+ */
+std::string renderGnssRcvrStatus(const data_info_t& info, std::any value, int arrayIdx, int flags) {
+    (void)arrayIdx;
+    (void)flags;
+    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status")) return "";
+    try {
+        uint32_t status = std::any_cast<uint32_t>(value);
+        const status_field_decode_t* dec = GetStatusDecodeByField("gnssRcvrStatus");
+        return dec ? RenderStatusFromDecode(*dec, status) : std::string();
+    } catch (std::bad_any_cast& e) {
+        (void)e;
+        return "";
+    }
+}
+
+/**
+ * @brief a custom data renderer for gnss_status_t.initStep, which names the gnss::GnssStep it carries
+ * @param info   the field being rendered; must be the 8-bit "initStep" of DID_GNSS1_STATUS or DID_GNSS2_STATUS
+ * @param value  the field's raw value
+ * @param arrayIdx  unused
+ * @param flags     unused
+ * @return the step's name, or an empty string if @p info is not that field or the value is not a step
+ */
+std::string renderGnssInitStep(const data_info_t& info, std::any value, int arrayIdx, int flags) {
+    (void)arrayIdx;
+    (void)flags;
+    if ((info.type != DATA_TYPE_UINT8) || (info.size != 1) || (info.name != "initStep")) return "";
+    try {
+        uint8_t step = std::any_cast<uint8_t>(value);
+        const status_field_decode_t* dec = GetStatusDecodeByField("gnssInitStep");
+        return dec ? RenderStatusFromDecode(*dec, step) : std::string();
+    } catch (std::bad_any_cast& e) {
+        (void)e;
+        return "";
+    }
+}
 
 std::string renderGpxStatus_status(const data_info_t& info, std::any value, int arrayIdx, int flags) {
-    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status"))
-        return "";
+    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status")) return "";
 
     // SN-7919 (D-53): delegates to the GPX status decode table (key "gpxStatus").
     try {
@@ -1625,9 +1667,14 @@ static void PopulateMapGnssStatus(data_set_t data_set[DID_COUNT], uint32_t did) 
     DataMapper<gnss_status_t> mapper(data_set, did);
     mapper.AddMember("timeOfWeekMs", &gnss_status_t::timeOfWeekMs, DATA_TYPE_UINT32, "ms", "Time of week since Sunday morning, GMT. Local time when the receiver's time is not valid.",
                      DATA_FLAGS_READ_ONLY);
-    mapper.AddMember("status", &gnss_status_t::status, DATA_TYPE_UINT32, "", "Receiver status flags (eGnssRcvrStatus): lifecycle phase, antenna state and fault bits",
-                     DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember("initStep", &gnss_status_t::initStep, DATA_TYPE_UINT8, "", "Current init step in the receiver model's configuration script; the failed step while faulted", DATA_FLAGS_READ_ONLY);
+    mapper
+        .AddMember("status", &gnss_status_t::status, DATA_TYPE_UINT32, "", "Receiver status flags (eGnssRcvrStatus): lifecycle phase, antenna state and fault bits",
+                   DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX)
+        .renderExtended = renderGnssRcvrStatus;
+    mapper
+        .AddMember("initStep", &gnss_status_t::initStep, DATA_TYPE_UINT8, "",
+                   "Current init step (gnss::GnssStep): the step being run, the step that failed while faulted, or the step that warned while degraded", DATA_FLAGS_READ_ONLY)
+        .renderExtended = renderGnssInitStep;
     mapper.AddMember("initCount", &gnss_status_t::initCount, DATA_TYPE_UINT8, "", "Times init has started over since boot; 0 = never restarted, wraps 255 to 1", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("rxErrorCount", &gnss_status_t::rxErrorCount, DATA_TYPE_UINT16, "", "Frames from the receiver that failed checksum or parsing since boot", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("satsTracked", &gnss_status_t::satsTracked, DATA_TYPE_UINT8, "", "Satellites tracked: non-zero C/N0 and a known elevation", DATA_FLAGS_READ_ONLY);
