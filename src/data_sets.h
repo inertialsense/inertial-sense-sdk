@@ -1428,7 +1428,7 @@ typedef struct PACKED {
 
     uint32_t status;  //!< Receiver status bitflags (see eGnssRcvrStatus): [0x00000007] lifecycle phase, [0x00006000] antenna state, remaining bits are single-bit flags
 
-    uint8_t initStep;  //!< Current init stage as a step id (the IMX GNSS engine's GnssStep, one vocabulary for every receiver model): the step being run while the receiver is CONFIGURING; the
+    uint8_t initStep;  //!< Current init stage as a step id (gnss::GnssStep, one vocabulary for every receiver model): the step being run while the receiver is CONFIGURING; the
                        //!< step that failed while it is in the FAULT phase; the step that last gave a warning while it is RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set. 0 = no step: OFF, or
                        //!< init completed with no warning.
 
@@ -6016,6 +6016,77 @@ int manufacturing_info_isWritten(const manufacturing_info_t *info);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+namespace gnss {
+
+/**
+ * What a script step does, in terms shared by every receiver model.
+ *
+ * A model's tables use these rather than identifiers of their own, so a step reported from the field
+ * (lastFailedStep(), GnssCondition::StepWarning's value) can be read without knowing which model ran
+ * it. Several rows may share one (each unused stream a model clears is ClearUnusedOutput). Add a step
+ * here, in its group, only when no existing one says what a new receiver's step does.
+ */
+enum class GnssStep : uint8_t {
+    None = 0,  //!< no step: lastFailedStep() before any has failed
+
+    // Bring-up: power, the link rate, and who is on the other end
+    StartConfiguration,   //!< forget what the last configuration learned of the receiver
+    PowerUp,              //!< wait out the receiver's boot, or hold and release its reset line
+    LinkToFactoryRate,    //!< this end of the link to the receiver's factory rate
+    FindReceiverRate,     //!< probe the rates the receiver may be at until it answers
+    EnterCmdMode,         //!< put the receiver's port into command mode before a command
+    SetReceiverRate,      //!< ask the receiver to move its port to the operating rate
+    LinkToOperatingRate,  //!< this end of the link to the operating rate
+    WaitForReceiver,      //!< query until the receiver answers at all
+    Identify,             //!< read the receiver's model and firmware versions
+    StopNavigation,       //!< pause the receiver's navigation, so its output does not bury replies
+    ReachSecondary,       //!< open the way to a second die (an X20D's rover: chip role and tunnel)
+    ConfirmSecondary,     //!< confirm the way reaches the second die
+    IdentifySecondary,    //!< read a second die's versions (an X20D's rover)
+    ReleaseSecondary,     //!< close the way to the second die and restore the first
+    ConfirmReleased,      //!< confirm the first die is restored
+    StartNavigation,      //!< resume the receiver's navigation
+    CheckCompatible,      //!< confirm the receiver speaks a protocol version the IMX supports
+
+    // Configuration: how the receiver solves
+    SetNavRate,         //!< the measurement and navigation rate
+    SetConstellations,  //!< the constellations and signals tracked
+    SetDynamics,        //!< the dynamic model or motion class
+    SetElevationMask,   //!< the minimum satellite elevation used
+    SetCompassing,      //!< dual-antenna heading or attitude, on or off
+    SetTimepulse,       //!< the timepulse: period, alignment, polarity
+    SetBaseMode,        //!< the base position and fixed/survey time mode, or none
+
+    // Configuration: what the receiver outputs
+    SetPortProtocols,         //!< which protocols the receiver's port reads and writes
+    EnableSolutionOutput,     //!< position, velocity and time
+    EnableSatelliteOutput,    //!< satellite and signal tracking
+    EnableRawOutput,          //!< raw measurements and navigation data, for RTK
+    EnableRelativeOutput,     //!< relative position and heading
+    EnableTimingOutput,       //!< the time of each timepulse
+    EnableCorrectionsOutput,  //!< corrections for a rover (an RTK base's RTCM3)
+    EnableDiagnosticOutput,   //!< receiver, channel and RF status
+    ClearUnusedOutput,        //!< switch off an output the IMX does not use, left set by an earlier session
+    PushSettings,             //!< send the IMX's settings to a receiver that keeps its own (a GPX)
+    RequestState,             //!< ask the receiver for its configuration and status
+    WaitForState,             //!< wait for the configuration and status asked for
+    VerifyConfig,             //!< read the configuration back and confirm it took
+
+    // Operations
+    ResetSoft,          //!< a software restart
+    ResetHard,          //!< a hardware or cold restart
+    StopOutput,         //!< quiet: stop all of the receiver's output
+    StopConfiguring,    //!< leave the receiver as it is; nothing more is written to it
+    SetStaticPosition,  //!< the base's surveyed position
+    SetStaticMode,      //!< fix the receiver at its static position
+    SetRoverMode,       //!< back to a moving rover
+    StartBuiltInTest,   //!< start the receiver's built-in test
+};
+
+}  // namespace gnss
+#endif  // __cplusplus
 
 #endif // DATA_SETS_H
 

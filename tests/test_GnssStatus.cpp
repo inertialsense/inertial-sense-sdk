@@ -62,6 +62,13 @@ TEST(GnssStatusLayout, DidsAreBelowDidCountAndDidCountIsUnchanged) {
     EXPECT_EQ((int)DID_COUNT, 132);
 }
 
+TEST(GnssStatusLayout, StepIdsFitTheOneByteInitStepAndNoneIsZero) {
+    EXPECT_EQ(sizeof(gnss::GnssStep), sizeof(uint8_t)) << "initStep carries a GnssStep in one byte";
+    EXPECT_EQ((int)gnss::GnssStep::None, 0) << "a zeroed initStep must read as no step";
+    EXPECT_NE(gnss::GnssStep::SetNavRate, gnss::GnssStep::None);
+    EXPECT_LT((int)gnss::GnssStep::StartBuiltInTest, 256);
+}
+
 TEST(GnssStatusBits, SingleBitFlagsAreOneBitAndDoNotOverlapAnyField) {
     uint32_t used = GNSS_RCVR_STATUS_PHASE_MASK | GNSS_RCVR_STATUS_ANTENNA_MASK;
     for (uint32_t flag : SINGLE_BIT_FLAGS) {
