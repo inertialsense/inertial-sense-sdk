@@ -1438,8 +1438,8 @@ typedef struct PACKED {
 
     uint16_t rxErrorCount;  //!< Count of frames from the receiver that failed checksum or parsing since boot (wraps). Use the change between reports to see a rate.
 
-    uint8_t satsTracked;  //!< Number of satellites currently tracked: satellites in DID_GNSSn_SAT with a non-zero carrier to noise ratio and a known elevation, i.e. elev > -90 degrees (receivers
-                          //!< report -90 (GPX) or -91 (u-blox) when the elevation is unknown, and those satellites are not counted)
+    uint8_t satsTracked;  //!< Number of satellites currently tracked: satellites in DID_GNSSn_SAT with a non-zero carrier to noise ratio and a known elevation, i.e. elev > -90 degrees (a receiver
+                          //!< marks an unknown elevation with -90 or a value below it, and such satellites are not counted)
 
     uint8_t satsUsed;  //!< Number of satellites used in the position solution (same as gnss_pos_t.satsUsed, repeated so this message stands alone)
 
