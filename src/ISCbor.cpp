@@ -103,9 +103,40 @@ CborRequest& CborRequest::value(uint16_t did, std::vector<uint8_t> cbor)
     return *this;
 }
 
+CborRequest& CborRequest::option(uint16_t key, uint32_t value)
+{
+    uint8_t buf[8];
+    nanocbor_encoder_t enc;
+    nanocbor_encoder_init(&enc, buf, sizeof(buf));
+    nanocbor_fmt_uint(&enc, value);
+    options.emplace_back(key, std::vector<uint8_t>(buf, buf + nanocbor_encoded_len(&enc)));
+    return *this;
+}
+
+CborRequest& CborRequest::flag(uint16_t key, bool value)
+{
+    options.emplace_back(key, std::vector<uint8_t>{ (uint8_t)(value ? 0xF5 : 0xF4) });
+    return *this;
+}
+
+CborRequest& CborRequest::subPorts(const std::vector<uint8_t>& ports)
+{
+    std::vector<uint8_t> buf(ports.size() * 2 + 2);
+    nanocbor_encoder_t enc;
+    nanocbor_encoder_init(&enc, buf.data(), buf.size());
+    nanocbor_fmt_array(&enc, ports.size());
+    for (uint8_t port : ports)
+        nanocbor_fmt_uint(&enc, port);
+    buf.resize(nanocbor_encoded_len(&enc));
+    options.emplace_back(CBOR_SUB_PORTS, std::move(buf));
+    return *this;
+}
+
 std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
 {
     size_t size = 64;
+    for (auto& o : options)
+        size += 3 + o.second.size();
     for (auto& e : entries)
         size += 3 + e.second.size();
     std::vector<uint8_t> buf(size);
@@ -126,6 +157,14 @@ std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
     if (n < 0)
         return {};
     w.entries = (size_t)n;
+    for (auto& o : options)
+    {
+        if (nanocbor_fmt_uint(&w.enc, o.first) < 0 || (size_t)(w.enc.end - w.enc.cur) < o.second.size())
+            return {};
+        memcpy(w.enc.cur, o.second.data(), o.second.size());
+        w.enc.cur += o.second.size();
+        w.entries++;
+    }
     for (auto& e : entries)
     {
         if (e.second.empty() || nanocbor_fmt_uint(&w.enc, e.first) < 0 ||

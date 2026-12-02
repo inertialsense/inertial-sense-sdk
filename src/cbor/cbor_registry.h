@@ -87,7 +87,7 @@ extern "C" {
 #define CBOR_SUB_RATE_PERIOD                         0x9300   //!< SUBSCRIBE: uint32, default set by the protocol
 #define CBOR_SUB_RATE_MULTI                          0x9301   //!< SUBSCRIBE: uint32, default set by the protocol
 #define CBOR_SUB_PORTS                               0x9302   //!< SUBSCRIBE: array of uint8, up to 16, default set by the protocol
-#define CBOR_SUB_OPTION_PERSIST                      0x9303   //!< SUBSCRIBE: bool, default false, reserved
+#define CBOR_SUB_OPTION_PERSIST                      0x9303   //!< SUBSCRIBE: bool, default false
 #define CBOR_SUB_RATE_UNIT                           0x9304   //!< SUBSCRIBE: uint8 (sub_rate_unit), default MS
 #define CBOR_SUB_DELIVERY                            0x9305   //!< SUBSCRIBE: uint8 (sub_delivery), default ISB
 #define CBOR_SUB_OFFSET                              0x9306   //!< SUBSCRIBE: uint16, default 0
