@@ -73,9 +73,14 @@ struct Scope
 };
 
 /**
- * Depth at which a DID's keys are themselves DIDs: CAPABILITIES lists each DID the device owns, and RMC / RMC_STORED
- * hold an array of groups, each a map whose keys below 0x8000 are the subscribed DIDs. An array does not add a level, so
- * the keys of a group are at the depth of the DID's own value.
+ * Gives the depth at which a DID's keys are themselves DIDs.
+ *
+ * CAPABILITIES lists each DID the device owns, and RMC / RMC_STORED hold an array of groups, each a map whose keys below
+ * 0x8000 are the subscribed DIDs. An array does not add a level, so the keys of a group are at the depth of the DID's
+ * own value.
+ *
+ * @param did  the root key of the domain
+ * @return 1 for a domain whose keys are DIDs, 0 otherwise
  */
 int didKeyedDepth(int did)
 {
@@ -88,7 +93,12 @@ int didKeyedDepth(int did)
     }
 }
 
-/** Depth at which a DID's keys below 0x8000 are indices (ROUTE_FILTER rules), or 0 */
+/**
+ * Gives the depth at which a DID's keys below 0x8000 are indices, as the rules of ROUTE_FILTER are.
+ *
+ * @param did  the root key of the domain
+ * @return the depth, or 0 for a domain with no indexed keys
+ */
 int indexedDepth(int did)
 {
     switch (did)
@@ -1133,6 +1143,20 @@ int cborDidFromString(const std::string& s)
     return (did > DID_NULL && did < DID_COUNT) ? (int)did : -1;   // NameToDid() returns 0 when the name is unknown
 }
 
+/**
+ * Builds a CBOR request from its YAML text form.
+ *
+ * The root keys are domains, named or numbered; RMC and RMC_STORED take an array of subscription groups, and the other
+ * domains a map of field values (written as sent for a write, or as a selection of fields for a read). A field written
+ * as an element of an array (name[i]) is merged into the current values of its siblings.
+ *
+ * @param node     the parsed YAML
+ * @param op       the message operation (eCborMsgType): GET or DATA
+ * @param req      [out] the request, built on success
+ * @param error    [out] the reason, on failure
+ * @param current  the device's current values, for the partial writes of array elements
+ * @return true if the request was built
+ */
 bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, std::string& error,
                          const CborCurrentValues& current)
 {
