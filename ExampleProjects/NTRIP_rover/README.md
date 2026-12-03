@@ -105,13 +105,14 @@ See [ISNtripRoverExampleV3.cpp](ISNtripRoverExampleV3.cpp) for the full, working
    ``` bash
    ./bin/ISNtripRoverExample /dev/ttyUSB0 ntrip://user:password@192.168.1.100:7777/mount
    ```
+   Both arguments are required. Run with `-h` or `--help` to print the usage guide. Do not wrap URL parts in `< >` (the shell treats them as redirects).
 ## Compile & Run (Windows MS Visual Studio)
 
 1. Open Visual Studio solution file (inertial-sense-sdk\ExampleProjects\Communications\VS_project\ISCommunicationsExample.sln)
 2. Build (F7)
 3. Run executable
    ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\ISNtripRoverExample\VS_project\Release\ISNtripRoverExample.exe COM3
+   C:\inertial-sense-sdk\ExampleProjects\ISNtripRoverExample\VS_project\Release\ISNtripRoverExample.exe COM3 ntrip://user:password@192.168.1.100:7777/mount
    ```
 
 ## Summary
