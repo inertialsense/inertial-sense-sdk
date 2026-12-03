@@ -317,6 +317,7 @@ public:
      * @return a formatted, human-readable string describing ver
      */
     std::string DataToStringGnssVersion(const gnss_version_t &ver, const p_data_hdr_t& hdr);
+    std::string DataToStringGnssStatus(const gnss_status_t& status, const p_data_hdr_t& hdr);
 
     /**
      * @param gnss the GNSS position data set to format
