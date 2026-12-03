@@ -142,12 +142,14 @@ def dateTimeArrayToString(info):
     return str(int(year)+2000) + '-' + f'{month:02}' + '-' + f'{day:02}' + ' ' + f'{hour:02}' + ':' + f'{minute:02}' + ':' + f'{second:02}'
 
 class DeviceInfoDialog(QDialog):
-    def __init__(self, log, parent=None):
+    """Table of one dev_info_t data set per device: DID_DEV_INFO (IMX) or DID_GPX_DEV_INFO (GPX), which share the struct."""
+    def __init__(self, log, parent=None, did=DID_DEV_INFO, title="Device Info"):
         super(DeviceInfoDialog, self).__init__(parent)
-        self.setWindowTitle("Device Info")
+        self.setWindowTitle(title)
+        didName = 'DID_GPX_DEV_INFO' if did == DID_GPX_DEV_INFO else 'DID_DEV_INFO'
 
-        if not any(len(dev[DID_DEV_INFO]) for dev in log.data):
-            self.label = QLabel('No DID_DEV_INFO data available.')
+        if not any(len(dev[did]) for dev in log.data):
+            self.label = QLabel('No ' + didName + ' data available.')
             self.mainlayout = QVBoxLayout()
             self.mainlayout.addWidget(self.label)
             self.setLayout(self.mainlayout)
@@ -165,11 +167,11 @@ class DeviceInfoDialog(QDialog):
 
         row = 0
         for dev in log.data:
-            # Not every device in a log necessarily reported DID_DEV_INFO (e.g. a device
+            # Not every device in a log necessarily reported this data set (e.g. a device
             # from a different family logged alongside these, or a partial log).
-            if len(dev[DID_DEV_INFO]) == 0:
+            if len(dev[did]) == 0:
                 continue
-            devInfo = dev[DID_DEV_INFO][0]
+            devInfo = dev[did][0]
             self.table.setRowCount(row+1)
             self.table.setItem(row, 0, QTableWidgetItem(str(devInfo['serialNumber'])))
             self.table.setItem(row, 1, QTableWidgetItem(hardwareVerString(devInfo)))
@@ -444,6 +446,7 @@ class LogInspectorWindow(QMainWindow):
     def createListSystem(self):
         self.addListItem('Flash Config', lambda: self.showFlashConfig())
         self.addListItem('Device Info', lambda: self.showDeviceInfo())
+        self.addListItem('Device Info - GPX', lambda: self.showDeviceInfo(DID_GPX_DEV_INFO, 'Device Info - GPX'))
         self.addListItem('IMU Status', 'imuStatus')
         self.addListItem('IMUs Status', 'imusStatus')
         self.addListItem('INS Status', 'insStatus')
@@ -1019,8 +1022,8 @@ class LogInspectorWindow(QMainWindow):
             if result == QMessageBox.StandardButton.Yes:
                 removeDirectory(directory)
 
-    def showDeviceInfo(self):
-        dlg = DeviceInfoDialog(self.log, self)
+    def showDeviceInfo(self, did=DID_DEV_INFO, title='Device Info'):
+        dlg = DeviceInfoDialog(self.log, self, did, title)
         dlg.show()
         dlg.exec()
 
