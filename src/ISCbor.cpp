@@ -2,6 +2,7 @@
  * @file ISCbor.cpp
  * @brief Host-side CBOR messaging helpers. See ISCbor.h.
  *
+ * @author Kyle Mallory on 2026-10-23
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -104,6 +105,12 @@ CborRequest& CborRequest::value(uint16_t did, std::vector<uint8_t> cbor)
     return *this;
 }
 
+/**
+ * @brief Adds an envelope option with an unsigned value, such as SUB_RATE_PERIOD or SUB_RATE_MULTI.
+ * @param key    the option's key
+ * @param value  its value
+ * @return this request
+ */
 CborRequest& CborRequest::option(uint16_t key, uint32_t value)
 {
     uint8_t buf[8];
@@ -114,12 +121,23 @@ CborRequest& CborRequest::option(uint16_t key, uint32_t value)
     return *this;
 }
 
+/**
+ * @brief Adds an envelope option with a boolean value, such as SUB_OPTION_PERSIST.
+ * @param key    the option's key
+ * @param value  its value
+ * @return this request
+ */
 CborRequest& CborRequest::flag(uint16_t key, bool value)
 {
     options.emplace_back(key, std::vector<uint8_t>{ (uint8_t)(value ? 0xF5 : 0xF4) });
     return *this;
 }
 
+/**
+ * @brief Adds SUB_PORTS: the ports a SUBSCRIBE applies to.
+ * @param ports  port numbers (port_id values)
+ * @return this request
+ */
 CborRequest& CborRequest::subPorts(const std::vector<uint8_t>& ports)
 {
     std::vector<uint8_t> buf(ports.size() * 2 + 2);
@@ -133,6 +151,11 @@ CborRequest& CborRequest::subPorts(const std::vector<uint8_t>& ports)
     return *this;
 }
 
+/**
+ * @brief Encodes the request with the given MSG_REQ_ID.
+ * @param reqId  request ID echoed by the replies
+ * @return the CBOR message, empty if it could not be encoded
+ */
 std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
 {
     size_t size = 64;

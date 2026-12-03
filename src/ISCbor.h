@@ -46,27 +46,10 @@ public:
     /** @brief Asks for no time on the reply (MSG_OPTION_NO_TIME). */
     CborRequest& noTime() { omitTime = true; return *this; }
 
-    /**
-     * @brief Adds an envelope option with an unsigned value, such as SUB_RATE_PERIOD or SUB_RATE_MULTI.
-     * @param key    the option's key
-     * @param value  its value
-     * @return this request
-     */
     CborRequest& option(uint16_t key, uint32_t value);
 
-    /**
-     * @brief Adds an envelope option with a boolean value, such as SUB_OPTION_PERSIST.
-     * @param key    the option's key
-     * @param value  its value
-     * @return this request
-     */
     CborRequest& flag(uint16_t key, bool value);
 
-    /**
-     * @brief Adds SUB_PORTS: the ports a SUBSCRIBE applies to.
-     * @param ports  port numbers (port_id values)
-     * @return this request
-     */
     CborRequest& subPorts(const std::vector<uint8_t>& ports);
 
     /**
@@ -103,11 +86,6 @@ public:
      */
     CborRequest& value(uint16_t did, std::vector<uint8_t> cbor);
 
-    /**
-     * @brief Encodes the request with the given MSG_REQ_ID.
-     * @param reqId  request ID echoed by the replies
-     * @return the CBOR message, empty if it could not be encoded
-     */
     std::vector<uint8_t> encode(uint16_t reqId) const;
 
     uint8_t                                                 type = 0;       //!< MSG_TYPE operation, or 0 (inferred)
