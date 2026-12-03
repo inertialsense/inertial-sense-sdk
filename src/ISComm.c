@@ -1,7 +1,26 @@
+/**
+ * @file ISComm.c
+ * @brief Frames and parses the byte stream on a port, and encodes Inertial Sense binary (ISB) packets.
+ *
+ * Every port the SDK and the IMX and GPX firmware read is fed through an is_comm_instance_t, whose receive
+ * buffer this file scans for the start of a packet. A parser per protocol (ISB, NMEA, u-blox UBX, RTCM3,
+ * SPARTN, Sony, Septentrio SBF and replies, NovAtel binary) frames the packet, checks its checksum and
+ * hands it to the callback registered for that protocol. A third-party frame is passed on whole: what it
+ * carries is interpreted by whoever registered for it, not here. The file also encodes ISB packets for
+ * sending and provides the checksums the parsers use.
+ *
+ * It is plain C and allocates nothing, since the receive buffer belongs to the caller, so the same code
+ * builds for the firmware targets and the host SDK. ISComm.h declares the interface and the protocol
+ * constants; com_manager routes the packets it finds between ports.
+ *
+ * @author Walt Johnson on 2018-03-22
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -1081,6 +1100,120 @@ static protocol_type_t processSonyByte(void* v)
 }
 
 /**
+ * Computes the CRC-32 that ends a NovAtel binary frame.
+ *
+ * The reflected polynomial 0xEDB88320 with an initial value of 0 and no final XOR, computed bit by bit
+ * so that it needs no table.
+ *
+ * @param data    the bytes to check: the frame from its first sync byte to the end of its body
+ * @param length  the number of bytes
+ * @return the CRC-32 of @p data
+ */
+static uint32_t crc32Novatel(const uint8_t* data, size_t length)
+{
+    uint32_t crc = 0;
+    for (size_t i = 0; i < length; ++i)
+    {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+    }
+    return crc;
+}
+
+/**
+ * Frames a NovAtel binary message: a log, or the receiver's response to a binary command.
+ *
+ * Called for each byte once NOVATEL_SYNC_BYTE1 starts a frame. The three sync bytes are matched, then the
+ * header and message lengths are read from the frame's leading fields and the frame is rejected if it
+ * would exceed MAX_MSG_SIZE_NOVATEL or the receive buffer. Once the whole frame has arrived its CRC-32 is
+ * checked. The packet handed on is the whole frame, header included, with the frame's message ID as its
+ * ID; nothing in the header or body is interpreted beyond the lengths.
+ *
+ * @param v  the is_comm_instance_t parsing the stream
+ * @return _PTYPE_NOVATEL when a valid frame is complete, _PTYPE_PARSE_ERROR on a bad preamble, length or
+ *         CRC, otherwise _PTYPE_NONE
+ */
+static protocol_type_t processNovatelPkt(void* v)
+{
+    is_comm_instance_t* c = (is_comm_instance_t*)v;
+    is_comm_parser_t* p = &(c->parser);
+    int numBytes;
+
+    switch (p->state)
+    {
+    case 0: // first sync byte
+        if (*(c->rxBuf.scan) == NOVATEL_SYNC_BYTE1)
+        {
+            p->state++;
+        }
+        return _PTYPE_NONE;
+
+    case 1: // second sync byte
+        if (*(c->rxBuf.scan) == NOVATEL_SYNC_BYTE2)
+        {
+            p->state++;
+            return _PTYPE_NONE;
+        }
+        return parseErrorResetState(c, EPARSE_INVALID_PREAMBLE);
+
+    case 2: // third sync byte
+        if (*(c->rxBuf.scan) == NOVATEL_SYNC_BYTE3)
+        {
+            p->state++;
+            return _PTYPE_NONE;
+        }
+        return parseErrorResetState(c, EPARSE_INVALID_PREAMBLE);
+
+    case 3: // the leading fields, through the message length
+    {
+        numBytes = (int)(c->rxBuf.scan - c->rxBuf.head) + 1;
+        if (numBytes < (int)sizeof(novatel_pkt_hdr_t))
+        {
+            return _PTYPE_NONE;
+        }
+
+        const novatel_pkt_hdr_t* hdr = (const novatel_pkt_hdr_t*)(c->rxBuf.head);
+        if (hdr->headerLength < sizeof(novatel_pkt_hdr_t))
+        {
+            return parseErrorResetState(c, EPARSE_INVALID_SIZE);
+        }
+        uint32_t frameSize = (uint32_t)hdr->headerLength + hdr->messageLength + 4;    // header, body, CRC-32
+        if (frameSize > MAX_MSG_SIZE_NOVATEL || frameSize > c->rxBuf.size)
+        {
+            return parseErrorResetState(c, EPARSE_INVALID_SIZE);
+        }
+        p->size = (uint16_t)frameSize;
+        p->state++;
+        return _PTYPE_NONE;
+    }
+
+    default: // the rest of the frame
+        numBytes = (int)(c->rxBuf.scan - c->rxBuf.head) + 1;
+        if (numBytes < (int)(p->size))
+        {
+            return _PTYPE_NONE;
+        }
+        break;
+    }
+
+    // Reset state
+    p->state = 0;
+
+    const uint8_t* frame = c->rxBuf.head;
+    const uint8_t* crcBytes = frame + numBytes - 4;
+    uint32_t rxCrc = (uint32_t)crcBytes[0] | ((uint32_t)crcBytes[1] << 8) | ((uint32_t)crcBytes[2] << 16) | ((uint32_t)crcBytes[3] << 24);
+    if (crc32Novatel(frame, (size_t)numBytes - 4) != rxCrc)
+    {
+        return parseErrorResetState(c, EPARSE_INVALID_CHKSUM);
+    }
+
+    validPacketFound(c, numBytes, numBytes, ((const novatel_pkt_hdr_t*)frame)->messageId);
+
+    return _PTYPE_NOVATEL;
+}
+
+/**
  * Called once the SPARTN header has been read and the remaining length is known: rejects a frame
  * larger than MAX_MSG_SIZE_SPARTN or the receive buffer, otherwise counts down the remaining payloadLen bytes.
  */
@@ -1364,6 +1497,7 @@ protocol_type_t is_comm_parse_timeout(is_comm_instance_t* c, uint32_t timeMs)
                 case RTCM3_START_BYTE:          if (c->cb.protocolMask & ENABLE_PROTOCOL_RTCM3)                         { setParserStart(c, processRtcm3Pkt); }     break;
                 case SPARTN_START_BYTE:         if (c->cb.protocolMask & ENABLE_PROTOCOL_SPARTN)                        { setParserStart(c, processSpartnByte);}    break;
                 case SONY_START_BYTE:           if (c->cb.protocolMask & ENABLE_PROTOCOL_SONY)                          { setParserStart(c, processSonyByte); }     break;
+                case NOVATEL_SYNC_BYTE1:        if (c->cb.protocolMask & ENABLE_PROTOCOL_NOVATEL)                       { setParserStart(c, processNovatelPkt); }   break;
                 default:
                     if (reportParseError(c, EPARSE_STREAM_UNPARSABLE))
                     {
@@ -1404,7 +1538,7 @@ static inline void parse_messages(is_comm_instance_t* comm, port_handle_t port)
     protocol_type_t ptype;
 
 #if DEBUG_PARSE_MSG
-    static const char* ptype_names[_PTYPE_SIZE] = { "NONE", "ERROR", "ISB_ACK", "ISB_CMD", "ISB_DATA", "NMEA", "UBLOX", "RTCM3", "SPARTN", "SONY", "SEPT_SBF", "SEPT_REPLY" };
+    static const char* ptype_names[_PTYPE_SIZE] = { "NONE", "ERROR", "ISB_ACK", "ISB_CMD", "ISB_DATA", "NMEA", "UBLOX", "RTCM3", "SPARTN", "SONY", "SEPT_SBF", "SEPT_REPLY", "NOVATEL" };
     static char log_msg[512];
     int log_msg_pos = sprintf(log_msg, "parse_messages() parsed:");
 #endif

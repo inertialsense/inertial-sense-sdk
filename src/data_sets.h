@@ -1,7 +1,23 @@
+/**
+ * @file data_sets.h
+ * @brief The datasets (DIDs) Inertial Sense devices and hosts exchange, and the enumerations and bit fields in them.
+ *
+ * Each DID_ number names a structure defined here, and that structure's layout is the data the device
+ * sends and the host reads, so the firmware and the SDK build from this one file. Alongside the datasets
+ * are the values their fields take: configuration bits such as ioConfig and its GNSS receiver types,
+ * status flags, and the constants that size the arrays inside them.
+ *
+ * A change to a structure here is a change to the wire format every firmware and host version must
+ * agree on.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -441,6 +457,17 @@ enum eSysStatusFlags
     SYS_STATUS_PRIMARY_GNSS_SOURCE_IS_GNSS2         = (int)0x00000004,  //!< 0 = GNSS1 is the primary NMEA GNSS source, 1 = GNSS2 is the primary NMEA GNSS source
     SYS_STATUS_PRIMARY_GNSS_SOURCE_IS_GNSS2_offest  = 2,                //!< Bit offset of SYS_STATUS_PRIMARY_GNSS_SOURCE_IS_GNSS2 within sysStatus
     SYS_STATUS_DUAL_GNSS_VERSION_MISMATCH           = (int)0x00000008,  //!< GNSS1 and GNSS2 report different firmware versions (see DID_GNSS1_VERSION, DID_GNSS2_VERSION). Only where both are configured with a comparable receiver type; not latched.
+
+    /**
+     * Per-IMU accelerometer high-g switch indication, one bit per IMU.
+     *
+     * Bit SYS_STATUS_ACC_HIGH_G_OFFSET + n is IMU n. On IMUs with a second, extended-range accelerometer, an axis whose standard-range reading reaches
+     * saturation is reported from the extended-range accelerometer instead, through the same IMU outputs.
+     * A bit is set while IMU n reports any axis that way and stays set for 1 s afterwards, so that a short
+     * event is still visible at a low DID_SYS_PARAMS rate. Not set on IMUs without extended range.
+     */
+    SYS_STATUS_ACC_HIGH_G_MASK                      = (int)0x000001F0,  //!< Mask of the per-IMU accelerometer high-g switch bits
+    SYS_STATUS_ACC_HIGH_G_OFFSET                    = 4,                //!< Bit offset of SYS_STATUS_ACC_HIGH_G_MASK within sysStatus
 };
 
 // Used to validate GNSS position (and velocity)
@@ -612,9 +639,10 @@ enum eIsHardwareType
     IS_HDW_GNSS_SONY            = IS_HDW_TYPE_PERIPHERAL + 2,  //!< Sony CXD5610 GNSS receiver
     IS_HDW_GNSS_SEPTENTRIO      = IS_HDW_TYPE_PERIPHERAL + 3,  //!< Septentrio GNSS receiver
     IS_HDW_GNSS_STM_TESSIO      = IS_HDW_TYPE_PERIPHERAL + 4,  //!< STM Tessio GNSS receiver
+    IS_HDW_GNSS_NOVATEL         = IS_HDW_TYPE_PERIPHERAL + 5,  //!< NovAtel GNSS receiver (OEM7, OEM8)
 
-    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Count of non-peripheral hardware types. Keep last non-peripheral
-    IS_HDW_GNSS_TYPE_COUNT      = 4   //!< Number of entries in g_isGnssHardwareNames (IS_HDW_GNSS_UBLOX..STM_TESSIO)
+    IS_HARDWARE_TYPE_COUNT      = 5,  //!< Product types UNKNOWN..GPX (size of g_isHardwareTypeNames); no peripherals
+    IS_HDW_GNSS_TYPE_COUNT      = 5   //!< Peripheral GNSS types UBLOX..NOVATEL, the size of g_isGnssHardwareNames
 };
 
 typedef uint16_t is_hardware_t;
@@ -642,7 +670,7 @@ static const is_hardware_t IS_HDW_SEPTENTRIO_M3  = ENCODE_HDW_ID(IS_HDW_GNSS_SEP
 #define BOARD_IS_GPX    1
 
 extern const char* g_isHardwareTypeNames[IS_HARDWARE_TYPE_COUNT];
-/// Names for the peripheral GNSS hardware types, indexed by (type - IS_HDW_TYPE_PERIPHERAL - 1).
+/** Names for the peripheral GNSS hardware types, indexed by (type - IS_HDW_TYPE_PERIPHERAL - 1). */
 extern const char* g_isGnssHardwareNames[IS_HDW_GNSS_TYPE_COUNT];
 
 /** @brief Device run state, stored in dev_info_t.hdwRunState. Indicates whether the device is executing the bootloader or the main application firmware. */
@@ -730,8 +758,8 @@ int getNmeaMsgId(const void* msg, int msgSize);
  *
  * @param msgId NMEA ID (eNmeaMsgId)
  * @param buf Talker id string output
- * @param bufSize Max size of buffer talker string will be written to.  Must be 5 or larger.
- * @return int 0 on success, -1 on failure.
+ * @param bufSize Size of buf. Must hold the talker and its null terminator: 7 bytes holds every talker.
+ * @return int 0 on success, -1 if msgId is unknown or buf is too small (buf is then not written).
  */
 int nmeaMsgIdToTalker(int msgId, void *buf, int bufSize);
 
@@ -1747,15 +1775,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P3];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P3];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p3_t;
 
 /**
@@ -1767,15 +1795,15 @@ typedef struct PACKED
 typedef struct PACKED
 {
     uint32_t                timeMs;                                 //!< Time since boot up, in milliseconds
-    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU gyro temperature-compensation state
-    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];                //!< Per-IMU accelerometer temperature-compensation state
-    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];                //!< Per-magnetometer temperature-compensation state
-    imui_t                  referenceImu;                            //!< Reference/truth IMU sample used during calibration
+    sensor_comp_unit_t      pqr[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU gyro temperature-compensation state
+    sensor_comp_unit_t      acc[NUM_IMU_DEVICES_V1P4];              //!< Per-IMU accelerometer temperature-compensation state
+    sensor_comp_unit_t      mag[NUM_MAG_DEVICES_V1P4];              //!< Per-magnetometer temperature-compensation state
+    imui_t                  referenceImu;                           //!< Reference/truth IMU sample used during calibration
     float                   referenceMag[3];                        //!< (uT) Reference/truth magnetometer sample used during calibration
-    uint32_t                sampleCount;                             //!< Number of samples collected for the current calibration state
-    uint32_t                calState;                                //!< Current calibration state/step
-    uint32_t                status;                                  //!< Calibration status flags
-    float                   alignAccel[3];                           //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
+    uint32_t                sampleCount;                            //!< Number of samples collected for the current calibration state
+    uint32_t                calState;                               //!< Current calibration state/step (see eScompCalState)
+    uint32_t                status;                                 //!< Calibration status flags (see eScompStatus)
+    float                   alignAccel[3];                          //!< (m/s^2) Accelerometer reading used for alignment/leveling during calibration
 } sensor_compensation_v1p4_t;
 
 /** (DID_SCOMP) INTERNAL USE ONLY - aliased to sensor_compensation_v1p4_t since
@@ -2013,7 +2041,7 @@ enum eNmeaMsgId
     NMEA_MSG_ID_PRIMU               = 3,   //!< $PRIMU proprietary raw/reference IMU (angular rate + acceleration) sentence
     NMEA_MSG_ID_PINS1               = 4,   //!< $PINS1 proprietary INS sentence (Euler angles, LLA, NED velocity)
     NMEA_MSG_ID_PINS2               = 5,   //!< $PINS2 proprietary INS sentence (quaternion, LLA)
-    NMEA_MSG_ID_PGPSP               = 6,   //!< $PGPSP proprietary GNSS position and velocity sentence
+    NMEA_MSG_ID_PGPSP               = 6,   //!< (Deprecated, use NMEA_MSG_ID_PGNSSP) $PGPSP proprietary GNSS position and velocity sentence
     NMEA_MSG_ID_GNGGA               = 7,   //!< $GNGGA standard NMEA GNSS fix data sentence
     NMEA_MSG_ID_GNGLL               = 8,   //!< $GNGLL standard NMEA geographic position (lat/lon) sentence
     NMEA_MSG_ID_GNGSA               = 9,   //!< $GNGSA standard NMEA GNSS DOP and active satellites sentence
@@ -2027,6 +2055,7 @@ enum eNmeaMsgId
     NMEA_MSG_ID_INTEL               = 17,  //!< $INTEL proprietary GNSS sentence (IS-internal extended device info + position + velocity format)
     NMEA_MSG_ID_POWGPS              = 18,  //!< $POWGPS proprietary GNSS position sentence
     NMEA_MSG_ID_POWTLV              = 19,  //!< $POWTLV proprietary GNSS position and velocity sentence
+    NMEA_MSG_ID_PGNSSP              = 20,  //!< $PGNSSP proprietary GNSS position and velocity sentence (all gnss_pos_t fields except ecef); replaces $PGPSP
     NMEA_MSG_ID_COUNT,                     //!< Number of base (non special-case) NMEA message IDs
 
     // IMX/GPX Input Commands
@@ -2145,6 +2174,7 @@ typedef struct {
 #define NMEA_RMC_BITS_INTEL         (1<<NMEA_MSG_ID_INTEL)
 #define NMEA_RMC_BITS_POWGPS        (1<<NMEA_MSG_ID_POWGPS)
 #define NMEA_RMC_BITS_POWTLV        (1<<NMEA_MSG_ID_POWTLV)
+#define NMEA_RMC_BITS_PGNSSP        (1 << NMEA_MSG_ID_PGNSSP)
 
 /** @brief NMEA sentence broadcast enable/period state, embedded inside @ref rmci_t and @ref grmci_t alongside the binary-DID rmc_t/periodMultiple fields. Tracks, per base NMEA message ID (see eNmeaMsgId), whether the sentence is enabled and at what period multiple. */
 typedef struct PACKED
@@ -3201,7 +3231,40 @@ enum eSensorConfig
     SENSOR_CFG_IMU_FAULT_DETECT_SENSOR_NOISE    = 0,  //!< (Disabled/reserved, would be (int)0x10000000) IMU excessive-noise fault detection
 };
 
-/** @brief General-purpose I/O pin function configuration, used with nvm_flash_cfg_t.ioConfig (DID_FLASH_CONFIG). Each shared GPIO pin (or pin group, e.g. G1/G2) has a small multi-bit field selecting which of its mutually-exclusive alternate functions is active (strobe I/O, serial port, CAN, I2C, SPI, quadrature encoder, GNSS timepulse); the fields are packed together into a single 32-bit ioConfig value along with GNSS receiver source/type selection and per-IMU disable flags. Use the associated _MASK/_OFFSET pairs and helper macros to read/write individual fields without disturbing the others. */
+/**
+ * Additional IMU sensor configuration, used with nvm_flash_cfg_t.sensorConfig2 (DID_FLASH_CONFIG).
+ *
+ * Packs the extended-range (high-g) accelerometer full-scale range and the per-IMU disable flags, each sub-field with
+ * its own _MASK/_OFFSET pair. System reset required.
+ */
+enum eSensorConfig2
+{
+    /**
+     * Extended-range (high-g) accelerometer full-scale range, for IMUs with a second accelerometer.
+     *
+     * When enabled, an axis that saturates the standard accelerometer is reported from the extended-range one, and the
+     * standard accelerometer takes its range from SENSOR_CFG_ACC_FS, limited to its maximum. IMUs without an
+     * extended-range accelerometer ignore this field.
+     */
+    SENSOR_CFG2_ACC_HG_FS_DISABLED              = (int)0x00000000,  //!< Extended-range accelerometer disabled
+    SENSOR_CFG2_ACC_HG_FS_32G                   = (int)0x00000001,  //!< Extended-range accelerometer full-scale range: +-32 g (m/s^2)
+    SENSOR_CFG2_ACC_HG_FS_64G                   = (int)0x00000002,  //!< Extended-range accelerometer full-scale range: +-64 g (m/s^2)
+    SENSOR_CFG2_ACC_HG_FS_128G                  = (int)0x00000003,  //!< Extended-range accelerometer full-scale range: +-128 g (m/s^2)
+    SENSOR_CFG2_ACC_HG_FS_256G                  = (int)0x00000004,  //!< Extended-range accelerometer full-scale range: +-256 g (m/s^2)
+    SENSOR_CFG2_ACC_HG_FS_MAX                   = (int)0x00000007,  //!< Extended-range accelerometer full-scale range: use individual sensor's max range
+    SENSOR_CFG2_ACC_HG_FS_MASK                  = (int)0x00000007,  //!< Mask for extended-range accelerometer full-scale range field
+    SENSOR_CFG2_ACC_HG_FS_OFFSET                = (int)0,           //!< Bit offset of SENSOR_CFG2_ACC_HG_FS_MASK within sensorConfig2
+
+    SENSOR_CFG2_IMU_1_DISABLE                   = (int)0x00000100,  //!< IMU 1 disable (sensorConfig2[8])
+    SENSOR_CFG2_IMU_2_DISABLE                   = (int)0x00000200,  //!< IMU 2 disable (sensorConfig2[9])
+    SENSOR_CFG2_IMU_3_DISABLE                   = (int)0x00000400,  //!< IMU 3 disable (sensorConfig2[10])
+    SENSOR_CFG2_IMU_4_DISABLE                   = (int)0x00000800,  //!< IMU 4 disable (sensorConfig2[11])
+    SENSOR_CFG2_IMU_5_DISABLE                   = (int)0x00001000,  //!< IMU 5 disable (sensorConfig2[12])
+    SENSOR_CFG2_IMU_DISABLE_MASK                = (int)0x00001F00,  //!< Mask of the per-IMU disable bits; bit SENSOR_CFG2_IMU_DISABLE_OFFSET + n disables IMU n+1
+    SENSOR_CFG2_IMU_DISABLE_OFFSET              = (int)8,           //!< Bit offset of SENSOR_CFG2_IMU_DISABLE_MASK within sensorConfig2
+};
+
+/** @brief General-purpose I/O pin function configuration, used with nvm_flash_cfg_t.ioConfig (DID_FLASH_CONFIG). Each shared GPIO pin (or pin group, e.g. G1/G2) has a small multi-bit field selecting which of its mutually-exclusive alternate functions is active (strobe I/O, serial port, CAN, I2C, SPI, quadrature encoder, GNSS timepulse); the fields are packed together into a single 32-bit ioConfig value along with GNSS receiver source/type selection. Per-IMU disable flags are in sensorConfig2 (see eSensorConfig2). Use the associated _MASK/_OFFSET pairs and helper macros to read/write individual fields without disturbing the others. */
 enum eIoConfig
 {
     IO_CONFIG_STROBE_TRIGGER_HIGH       = (int)0x00000001,  //!< Strobe (input and output) trigger on rising edge (0 = falling edge) (ioConfig[0])
@@ -3275,7 +3338,8 @@ enum eIoConfig
     IO_CONFIG_GNSS_TYPE_GPX             = (int)3,  //!< GNSS type - InertialSense GPX
     IO_CONFIG_GNSS_TYPE_SEPTENTRIO      = (int)4,  //!< GNSS type - Septentrio
     IO_CONFIG_GNSS_TYPE_ISB             = (int)5,  //!< GNSS type - Host (pass-through from connected IMX host)
-    IO_CONFIG_GNSS_TYPE_LAST            = IO_CONFIG_GNSS_TYPE_ISB,  //!< GNSS type - last valid value (set to last type)
+    IO_CONFIG_GNSS_TYPE_NOVATEL         = (int)6,  //!< GNSS type - NovAtel OEM7/OEM8
+    IO_CONFIG_GNSS_TYPE_LAST            = IO_CONFIG_GNSS_TYPE_NOVATEL,  //!< GNSS type - last valid value (set to last type)
 
 #define IO_CONFIG_GNSS1_SOURCE(ioConfig)    (((ioConfig)>>IO_CONFIG_GNSS1_SOURCE_OFFSET)&IO_CONFIG_GNSS_SOURCE_MASK)
 #define IO_CONFIG_GNSS2_SOURCE(ioConfig)    (((ioConfig)>>IO_CONFIG_GNSS2_SOURCE_OFFSET)&IO_CONFIG_GNSS_SOURCE_MASK)
@@ -3287,9 +3351,6 @@ enum eIoConfig
 #define SET_IO_CFG_GNSS1_TYPE(result,val)   SET_STATUS_OFFSET_MASK(result, val, IO_CONFIG_GNSS1_TYPE_OFFSET, IO_CONFIG_GNSS_TYPE_MASK)
 #define SET_IO_CFG_GNSS2_TYPE(result,val)   SET_STATUS_OFFSET_MASK(result, val, IO_CONFIG_GNSS2_TYPE_OFFSET, IO_CONFIG_GNSS_TYPE_MASK)
 
-    IO_CONFIG_IMU_1_DISABLE             = (int)0x20000000,  //!< IMU 1 disable (ioConfig[29])
-    IO_CONFIG_IMU_2_DISABLE             = (int)0x40000000,  //!< IMU 2 disable (ioConfig[30])
-    IO_CONFIG_IMU_3_DISABLE             = (int)0x80000000,  //!< IMU 3 disable (ioConfig[31])
 };
 
 #define IO_CONFIG_DEFAULT   (IO_CONFIG_G1G2_DEFAULT | IO_CONFIG_G5G8_DEFAULT | IO_CONFIG_G6G7_DEFAULT | IO_CONFIG_G9_DEFAULT)
@@ -3798,9 +3859,9 @@ typedef struct PACKED
 
     uint8_t                 reserved1;                          //!< Reserved for future use
 
-    uint16_t                reserved2;                          //!< Reserved for future use
+    uint16_t                reserved2;                         //!< Reserved for future use
 
-    uint32_t                reserved3;                          //!< Reserved for future use
+    uint32_t                sensorConfig2;                      //!< Additional sensor config: extended-range (high-g) accelerometer full-scale range and per-IMU disable (see eSensorConfig2)
 
     uint32_t                reserved4;                          //!< Reserved for future use
 
@@ -3884,24 +3945,38 @@ typedef struct PACKED
     double  v[24];               //!< Residual value
 } rtk_residual_t;
 
+/** @brief Reason rtksvr_compute_solution() returned without solving a pending rover epoch (rtk_debug_t pos_skip_reason / cmp_skip_reason). */
+typedef enum {
+    RTK_SKIP_REASON_NONE = 0,              //!< No skip recorded
+    RTK_SKIP_REASON_NOT_STARTED = 1,       //!< RTK server not started
+    RTK_SKIP_REASON_ROVER_ARRIVING = 2,    //!< Rover observations still arriving
+    RTK_SKIP_REASON_ROVER_OBS_LOW = 3,     //!< Too few rover observations
+    RTK_SKIP_REASON_BASE_OBS_LOW = 4,      //!< Too few base observations
+    RTK_SKIP_REASON_BASE_ARRIVING = 5,     //!< Compassing: base (GNSS1) observations missing or still arriving
+    RTK_SKIP_REASON_NOT_SYNCED = 6,        //!< Compassing: rover and base observation times differ by more than 0.1 s
+    RTK_SKIP_REASON_ROVER_LIST_ERROR = 7,  //!< Rover observation list failed validation
+    RTK_SKIP_REASON_BASE_LIST_ERROR = 8,   //!< Base observation list failed validation
+    RTK_SKIP_REASON_NO_COMMON_SATS = 9,    //!< No usable rover/base satellite pairs after selection
+} eRtkSkipReason;
+
 /** @brief (DID_RTK_DEBUG) RTK solver debug/diagnostic counters and error flags, reported periodically to help diagnose RTK float/fix solution quality issues (base link age, cycle slips, observation filtering, etc.). Many rtkd_unused* fields are reserved padding preserved for binary layout compatibility. */
 typedef struct PACKED
 {
     gtime_t     time;                   //!< GPS time of debug snapshot
 
-    uint8_t     rtkd_unused8_1;         //!< Reserved/unused (padding)
+    uint8_t epochs_discarded;           //!< Count (wraps at 256) of complete raw GNSS epochs cleared from the RTK input queue before the RTK task consumed them
     uint8_t     code_outlier;           //!< Code residual in float solution too large
     uint8_t     phase_outlier;          //!< Phase residual in float solution too large
-    uint8_t     rtkd_unused8_2;         //!< Reserved/unused (padding)
+    uint8_t pos_epochs_unsolved;        //!< Count (wraps at 256) of RTK positioning rover epochs replaced by the next epoch without having been solved
 
-    uint8_t     rtkd_unused8_3;         //!< Reserved/unused (padding)
-    uint8_t     rtkd_unused8_4;         //!< Reserved/unused (padding)
+    uint8_t cmp_epochs_unsolved;        //!< Count (wraps at 256) of RTK compassing rover epochs replaced by the next epoch without having been solved
+    uint8_t pos_skip_reason;            //!< Last reason (eRtkSkipReason) RTK positioning returned without solving a pending rover epoch
     uint8_t     bad_baseline_holdamb;   //!< Bad baseline during hold ambiguity (may not be needed, consider removing)
-    uint8_t     rtkd_unused8_5;         //!< Reserved/unused (padding)
+    uint8_t cmp_skip_reason;            //!< Last reason (eRtkSkipReason) RTK compassing returned without solving a pending rover epoch
 
     uint8_t     outc_ovfl;              //!< Observation/reject outage counter
-    uint8_t     rtkd_unused8_6;         //!< Reserved/unused (padding)
-    uint8_t     rtkd_unused8_7;         //!< Reserved/unused (padding)
+    uint8_t pos_solves;                 //!< Count (wraps at 256) of RTK positioning solutions computed (rtkpos() calls)
+    uint8_t cmp_solves;                 //!< Count (wraps at 256) of RTK compassing solutions computed (rtkpos() calls)
     uint8_t     large_v2b;              //!< Vector to base distance too large
 
     uint8_t     base_position_update;   //!< Received position of base correction counter
@@ -4590,9 +4665,9 @@ typedef struct
 } survey_in_t;
 
 
-//////////////////////////////////////////////////////////////////////////
+// -----------------------------------------------------------------------
 //  GPX
-//////////////////////////////////////////////////////////////////////////
+// -----------------------------------------------------------------------
 
 /** @brief GPX system configuration bits, used with DID_GPX_FLASH_CFG::sysCfgBits (gpx_flash_cfg_t.sysCfgBits). Controls VCC_RF power switching and the brownout reset threshold. GPX_SYS_CFG_BITS_BOR_LEVEL_x are raw 2-bit codes (0-3), not pre-shifted bit flags -- shift the desired code left by GPX_SYS_CFG_BITS_BOR_THRESHOLD_OFFSET and mask with GPX_SYS_CFG_BITS_BOR_THRESHOLD_MASK before ORing it into sysCfgBits. */
 enum eGpxSysConfigBits
@@ -4854,9 +4929,9 @@ typedef struct
 } gpx_status_t;
 
 
-//////////////////////////////////////////////////////////////////////////
+// -----------------------------------------------------------------------
 //  EVB
-//////////////////////////////////////////////////////////////////////////
+// -----------------------------------------------------------------------
 
 /** @brief (DID_EVB_STATUS) EVB status flags, reported in evb_status_t.evbStatus. Reports SD card logger readiness/state, SD card fault conditions, WiFi and XBee radio link state, in-progress flash writes, and manufacturing unlock state. */
 enum eEvbStatus

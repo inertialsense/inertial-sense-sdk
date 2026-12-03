@@ -1,23 +1,29 @@
-// End-to-end (SN-8383 / SN-8339 / D0066): drive the COMPLETE writer path
-// (cISLogger -> DeviceLog -> v2.1 .idx) with ~30-45 s of pseudo-random,
-// multi-rate DID traffic that INCLUDES a timeless DID (DID_PORT_MONITOR), then
-// verify:
-//   1. the .idx is v2.1 (32-byte records + HAS_LOCAL_DELTA) and carries
-//      per-record log-start time-offsets that grow with the log's real elapsed time
-//      (i.e. reflect each DID's logging periodicity),
-//   2. ISLogReader parses the resulting pair, and
-//   3. ISTimeResolver, built from the log, resolves the timeless PORT_MONITOR
-//      records (which have NO payload timestamp) to the correct wall-clock times
-//      by bridging their per-record log-start time-offset through the SYS_PARAMS
-//      uptime->ToW offset.
-//
-// This runs in REAL TIME on purpose: the per-record delta is stamped from the
-// host monotonic clock (current_uptimeMs), which is not injectable, so the only
-// way the delta and the SYS_PARAMS.upTime land on the same scale — the property
-// that lets a timeless record resolve correctly — is to let real time pass. Set
-// IS_E2E_DURATION_MS to shorten the run for local iteration / CI smoke.
-//
-// Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
+/**
+ * @file test_v21_e2e.cpp
+ * @brief End-to-end test of the v2.1 `.idx` writer path and the resolution of timeless records.
+ *
+ * End-to-end (SN-8383 / SN-8339 / D0066): drive the COMPLETE writer path
+ * (cISLogger -> DeviceLog -> v2.1 .idx) with ~30-45 s of pseudo-random,
+ * multi-rate DID traffic that INCLUDES a timeless DID (DID_PORT_MONITOR), then
+ * verify:
+ *   1. the .idx is v2.1 (32-byte records + HAS_LOCAL_DELTA) and carries
+ *      per-record log-start time-offsets that grow with the log's real elapsed time
+ *      (i.e. reflect each DID's logging periodicity),
+ *   2. ISLogReader parses the resulting pair, and
+ *   3. ISTimeResolver, built from the log, resolves the timeless PORT_MONITOR
+ *      records (which have NO payload timestamp) to the correct wall-clock times
+ *      by bridging their per-record log-start time-offset through the SYS_PARAMS
+ *      uptime->ToW offset.
+ *
+ * This runs in REAL TIME on purpose: the per-record delta is stamped from the
+ * host monotonic clock (current_uptimeMs), which is not injectable, so the only
+ * way the delta and the SYS_PARAMS.upTime land on the same scale — the property
+ * that lets a timeless record resolve correctly — is to let real time pass. Set
+ * IS_E2E_DURATION_MS to shorten the run for local iteration / CI smoke.
+ *
+ * @author Hephaestus Claudius-Maximus on 2026-07-29
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include <gtest/gtest.h>
 
@@ -241,12 +247,15 @@ TEST(V21EndToEnd, PseudoRandomMultiDidWithTimelessPortMonitor) {
     // (kStartTowMs + delta) — i.e. the moment it was actually logged.
     uint64_t prevResolved = 0;
     for (const uint64_t d : pmDeltas) {
-        // SN-8784: addressed by (segment, record) now, so find the record carrying this delta.
+        // SN-8784: addressed by (segment, record) now, so find the record carrying this delta. The DID is matched as
+        // well as the value: a record of another DID can carry the same number, and resolving it instead would let
+        // this test pass without exercising the resolver on a timeless PORT_MONITOR record.
         AbsTimeResult r{};
         for (std::size_t sg = 0; sg < logR->segmentCount() && !r.valid; ++sg) {
             const std::size_t nn = logR->segment(sg).recordCount();
             for (std::size_t k = 0; k < nn; ++k) {
-                if (logR->segment(sg).recordAt(k).timestamp().value != d) continue;
+                const auto rec = logR->segment(sg).recordAt(k);
+                if (rec.did() != DID_PORT_MONITOR || rec.timestamp().value != d) continue;
                 r = resolverR->resolve(*logR, sg, k);
                 break;
             }

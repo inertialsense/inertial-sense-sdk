@@ -1,7 +1,20 @@
+/**
+ * @file message_stats.cpp
+ * @brief Implements MessageStats: per-protocol message counts, data rates and descriptions.
+ *
+ * Every packet a host tool receives is recorded here by protocol type and message identifier, with a
+ * description looked up for the protocols whose identifiers name something (ISB DIDs, NMEA sentences,
+ * u-blox classes and IDs, RTCM3 message types). summary() renders the table for display. Third-party
+ * frames are counted by identifier only; nothing here decodes their contents.
+ *
+ * @author Walt Johnson on 2021-06-23
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -123,6 +136,22 @@ void MessageStats::updateTimeMs(MessageStats::stats_t &s, int timeMs, int bytes)
     }
 }
 
+/**
+ * Records one received message in a statistics table.
+ *
+ * Called by historyWrite() for every message a host tool logs, and usable on its own for a table that
+ * keeps no history. The message is counted under its protocol type and identifier; a first sighting
+ * creates the entry, with a description where the protocol's identifier names one. ISB commands are
+ * counted with ISB data, and a type this table keeps no map for is counted as a parse error.
+ *
+ * @param message   the message as text; kept as the description of an RTCM3 1029 text string
+ * @param msgStats  the table to update
+ * @param ptype     the message's protocol type (protocol_type_t)
+ * @param id        the protocol's identifier for the message: DID, NMEA sentence, u-blox class and ID,
+ *                  RTCM3 type, SBF block, or NovAtel message ID
+ * @param bytes     the message's size in bytes
+ * @param timeMs    the time it was received, in ms
+ */
 void MessageStats::append(const string& message, MessageStats::mul_stats_t &msgStats, unsigned int ptype, int id, int bytes, int timeMs)
 {
     switch (ptype)
@@ -206,6 +235,18 @@ void MessageStats::append(const string& message, MessageStats::mul_stats_t &msgS
         // Update count and timestamps
         updateTimeMs(msgStats.sept_reply[id], timeMs, bytes);
     
+        break;
+    }
+
+    case _PTYPE_NOVATEL:
+    {
+        if (msgStats.novatel.find(id) == msgStats.novatel.end())
+        {   // Create new
+            msgStats.novatel[id] = createNewMsgStats(timeMs);
+        }
+        // Update count and timestamps
+        updateTimeMs(msgStats.novatel[id], timeMs, bytes);
+
         break;
     }
     

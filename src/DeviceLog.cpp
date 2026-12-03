@@ -10,6 +10,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file DeviceLog.cpp
+ * @brief Per-device log base class: file rotation, `.idx` sidecar indexing and the `.dvi` device-info sidecar.
+ *
+ * @author Inertial Sense, Inc.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <chrono>
 #include <ctime>
 #include <string>
@@ -67,6 +75,7 @@ void cDeviceLog::InitDeviceForWriting(const std::string& timestamp, const std::s
     m_writeMode = true;
     m_logStats.Clear();
     m_indexChunks.clear();
+    m_sidecarSegmentLatched = false;  // the first segment takes the sidecar setting in force when it starts
     m_logStartUpTime = current_uptimeMs();
     // SN-8340: capture the absolute host wall-clock once, at log-open, so the
     // v2.1 .idx header carries a durable epoch anchor even for logs that never
@@ -97,6 +106,7 @@ bool cDeviceLog::CloseAllFiles()
             writeIndexChunk();
         }
         finalizeIndex();
+        m_sidecarSegmentLatched = false;  // the segment is finalized; the next one takes the sidecar setting in force when it starts
 
         string str = m_directory + "/summary_SN" + to_string(m_devSerialNo) + ".txt";
         m_logStats.WriteToFile(str);
@@ -256,8 +266,7 @@ bool cDeviceLog::OpenNewSaveFile()
 #if LOG_DEBUG_FILE_WRITE
         printf("cDeviceLog::OpenNewSaveFile %s\n", fileName.c_str());
 #endif
-        if (WantsDeviceInfoSidecar())
-        {
+        if (WantsDeviceInfoSidecar() && SidecarFilesInSegment()) {
             WriteDeviceInfoSidecar();
         }
         return true;
@@ -435,6 +444,10 @@ static inline uint32_t encode_sdk_producer_version() noexcept {
 void cDeviceLog::addIndexRecord(const p_data_hdr_t* dataHdr, const uint8_t* dataBuf) {
     using namespace inertial_sense::idx;
 
+    if (!SidecarFilesInSegment()) {
+        return;  // no .idx for this segment
+    }
+
     is_log_idx_record_v2_t rec{};
     rec.offset = m_lastIndexOffset;
     rec.reserved = 0;
@@ -498,6 +511,11 @@ bool cDeviceLog::writeIndexChunk() {
 
     if (m_indexChunks.empty() && m_idxHeaderWritten) {
         return true; // nothing to do
+    }
+
+    if (!SidecarFilesInSegment()) {
+        m_indexChunks.clear();  // no .idx for this segment
+        return true;
     }
 
     // SN-8328: never emit an index for a segment that has no file name yet.
