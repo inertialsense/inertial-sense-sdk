@@ -132,7 +132,7 @@ void cbor_gpx_flash_cfg_to_config_gnss(cbor_config_gnss_t *view, const gpx_flash
     view->Receivers.satSignals = src->gnssSatSigConst;
     view->Receivers.minElevation = src->gnssMinimumElevation;
     view->Receivers.cn0Min = src->gnssCn0Minimum;
-    view->Receivers.cn0DynOffset = src->gnssCn0DynMinOffset;
+    view->Receivers.cn0DynOffset = src->gnssRtkCn0DynMinOffset;
     view->Receivers.dynamicModel = src->dynamicModel;
     view->Antennas.powerEnabled = ((src->sysCfgBits & ((uint32_t)(GPX_SYS_CFG_BITS_DISABLE_VCC_RF))) == 0u);
     memcpy(view->Antenna[CBOR_ANTENNA_ID_ANT1].offset, src->gnss1AntOffset, sizeof(view->Antenna[CBOR_ANTENNA_ID_ANT1].offset));
@@ -240,7 +240,7 @@ bool cbor_gpx_flash_cfg_from_config_gnss(gpx_flash_cfg_t *dst, const cbor_config
     dst->gnssSatSigConst = view->Receivers.satSignals;
     dst->gnssMinimumElevation = view->Receivers.minElevation;
     dst->gnssCn0Minimum = view->Receivers.cn0Min;
-    dst->gnssCn0DynMinOffset = view->Receivers.cn0DynOffset;
+    dst->gnssRtkCn0DynMinOffset = view->Receivers.cn0DynOffset;
     dst->dynamicModel = view->Receivers.dynamicModel;
     if (view->Antennas.powerEnabled) dst->sysCfgBits &= ~((uint32_t)(GPX_SYS_CFG_BITS_DISABLE_VCC_RF)); else dst->sysCfgBits |= ((uint32_t)(GPX_SYS_CFG_BITS_DISABLE_VCC_RF));
     memcpy(dst->gnss1AntOffset, view->Antenna[CBOR_ANTENNA_ID_ANT1].offset, sizeof(view->Antenna[CBOR_ANTENNA_ID_ANT1].offset));
@@ -289,7 +289,7 @@ _Static_assert((((uint32_t)(GPX_SYS_CFG_BITS_EXT_AIDING_LATENCY)) & (((uint32_t)
 _Static_assert(_Generic(((gpx_flash_cfg_t *)0)->gnssSatSigConst, uint16_t: 1, default: 0), "CONFIG_GNSS.Receivers.satSignals: type differs from its member");
 _Static_assert(_Generic(((gpx_flash_cfg_t *)0)->gnssMinimumElevation, float: 1, default: 0), "CONFIG_GNSS.Receivers.minElevation: type differs from its member");
 _Static_assert(_Generic(((gpx_flash_cfg_t *)0)->gnssCn0Minimum, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0Min: type differs from its member");
-_Static_assert(_Generic(((gpx_flash_cfg_t *)0)->gnssCn0DynMinOffset, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0DynOffset: type differs from its member");
+_Static_assert(_Generic(((gpx_flash_cfg_t *)0)->gnssRtkCn0DynMinOffset, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0DynOffset: type differs from its member");
 _Static_assert(_Generic(((gpx_flash_cfg_t *)0)->dynamicModel, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.dynamicModel: type differs from its member");
 _Static_assert(((uint32_t)(GPX_SYS_CFG_BITS_DISABLE_VCC_RF)) != 0u, "CONFIG_GNSS.Antennas.powerEnabled: mask is zero");
 _Static_assert(sizeof(((gpx_flash_cfg_t *)0)->sysCfgBits) <= 4, "CONFIG_GNSS.Antennas.powerEnabled: a mask needs an integer member of at most 32 bits");

@@ -3948,9 +3948,17 @@ typedef struct PACKED
 
     float                   magCalibrationQualityThreshold;     //!< Magnetometer calibration quality sensitivity threshold. Typical range is 10-20 (10 default) and 1000 to disable mag calibration quality check, forcing it to be always good.
 
-    uint8_t                 gnssCn0Minimum;                     //!< (dBHz) GNSS CN0 absolute minimum threshold for signals.  Used to filter signals in RTK solution.
+    /**
+     * (dBHz) GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in each GNSS receiver's own position solution
+     * (u-blox, Septentrio mosaic, GPX/CXD5610; not NovAtel). Raising it lowers satsUsed and raises cnoMean. 0 leaves the receivers' own limits (5 or less for GPX/CXD5610).
+     */
+    uint8_t                 gnssCn0Minimum;
 
-    uint8_t                 gnssCn0DynMinOffset;                //!< (dBHz) GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in RTK solution. To disable, set gnssCn0DynMinOffset to zero and increase gnssCn0Minimum.
+    /**
+     * (dBHz) GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only;
+     * it is not applied to the GNSS receivers. To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.
+     */
+    uint8_t                 gnssRtkCn0DynMinOffset;
 
     uint8_t                 imuRejectThreshGyroLow;             //!< IMU gyro fault rejection threshold low
 
@@ -4801,7 +4809,7 @@ enum eGpxSysConfigBits
 };
 
 /**
- * @brief (DID_GPX_FLASH_CFG) GPX flash-backed configuration -- the GPX's persistent config, analogous to nvm_flash_cfg_t (DID_FLASH_CONFIG) on the IMX. Stored in the GPX's onboard flash and restored on boot; covers serial port baud rates, GNSS receiver timing/filtering, RTK configuration, and system configuration bits. Fields shared in purpose with nvm_flash_cfg_t (gnssSatSigConst, dynamicModel, gnssTimeUserDelay, gnssMinimumElevation, RTKCfgBits, gnssCn0Minimum, gnssCn0DynMinOffset, refLla) reuse the same enum/bit definitions and semantics as their IMX counterparts.
+ * @brief (DID_GPX_FLASH_CFG) GPX flash-backed configuration -- the GPX's persistent config, analogous to nvm_flash_cfg_t (DID_FLASH_CONFIG) on the IMX. Stored in the GPX's onboard flash and restored on boot; covers serial port baud rates, GNSS receiver timing/filtering, RTK configuration, and system configuration bits. Fields shared in purpose with nvm_flash_cfg_t (gnssSatSigConst, dynamicModel, gnssTimeUserDelay, gnssMinimumElevation, RTKCfgBits, gnssCn0Minimum, gnssRtkCn0DynMinOffset, refLla) reuse the same enum/bit definitions and semantics as their IMX counterparts.
  * IMPORTANT: These fields should not be deleted, they can be deprecated and marked as reserved,
  * or new fields added to the end.
  * NOTE: The key value must be incremented to ensure the defaults are restored anytime the fields
@@ -4841,9 +4849,18 @@ typedef struct
 
     uint32_t                RTKCfgBits;              //!< RTK configuration bits (see eRTKConfigBits).
 
-    uint8_t                 gnssCn0Minimum;          //!< (dBHz) GNSS CN0 absolute minimum threshold for signals. Used to filter signals in RTK solution.
+    /**
+     * (dBHz) GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in each CXD5610 receiver's own position solution
+     * (OPC 0x3A, 0-50 dBHz). Raising it lowers satsUsed and raises cnoMean. Signals below it are still tracked and still output in RTCM.
+     * A value of 5 or less leaves the receivers' own limits.
+     */
+    uint8_t                 gnssCn0Minimum;
 
-    uint8_t                 gnssCn0DynMinOffset;     //!< (dBHz) GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in RTK solution. To disable, set gnssCn0DynMinOffset to zero and increase gnssCn0Minimum.
+    /**
+     * (dBHz) GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only;
+     * it is not applied to the GNSS receivers. To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.
+     */
+    uint8_t                 gnssRtkCn0DynMinOffset;
 
     uint8_t                 reserved1[2];            //!< Reserved
 

@@ -1,7 +1,16 @@
+/**
+ * @file ISLogStats.cpp
+ * @brief Statistics a host gathers while logging: message counts, sizes, timing and errors per protocol and
+ *        message ID, and a diagnostic summary of the device information and flash configuration in the log.
+ *
+ * @author Walt Johnson on 2021-12-11
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -366,7 +375,7 @@ static void flashCfgDefaultsIMX(nvm_flash_cfg_t* fc)
                                   (SENSOR_CFG_ACC_FS_MAX<<SENSOR_CFG_ACC_FS_OFFSET);
     fc->gnssMinimumElevation    = DEFAULT_GNSS_MIN_ELEVATION_ANGLE;
     fc->gnssCn0Minimum          = DEFAULT_GNSS_RTK_CN0_MINIMUM;
-    fc->gnssCn0DynMinOffset     = DEFAULT_GNSS_RTK_CN0_DYN_MIN_OFFSET;
+    fc->gnssRtkCn0DynMinOffset  = DEFAULT_GNSS_RTK_CN0_DYN_MIN_OFFSET;
     fc->magInterferenceThreshold = 3.0f;
     fc->magCalibrationQualityThreshold = 10.0f;
     fc->imuRejectThreshGyroLow  = 2;
@@ -387,7 +396,7 @@ static void flashCfgDefaultsGPX(gpx_flash_cfg_t* fc)
     fc->ser2BaudRate            = IS_BAUDRATE_921600;
     fc->gnssMinimumElevation    = DEFAULT_GNSS_MIN_ELEVATION_ANGLE;
     fc->gnssCn0Minimum          = DEFAULT_GNSS_RTK_CN0_MINIMUM;
-    fc->gnssCn0DynMinOffset     = DEFAULT_GNSS_RTK_CN0_DYN_MIN_OFFSET;
+    fc->gnssRtkCn0DynMinOffset  = DEFAULT_GNSS_RTK_CN0_DYN_MIN_OFFSET;
 }
 
 string cLogStats::FormatFlashConfigDiffSection(uint32_t did, const char* label)

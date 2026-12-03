@@ -592,7 +592,7 @@ void cbor_flash_config_to_config_gnss(cbor_config_gnss_t *view, const nvm_flash_
     view->Receivers.satSignals = src->gnssSatSigConst;
     view->Receivers.minElevation = src->gnssMinimumElevation;
     view->Receivers.cn0Min = src->gnssCn0Minimum;
-    view->Receivers.cn0DynOffset = src->gnssCn0DynMinOffset;
+    view->Receivers.cn0DynOffset = src->gnssRtkCn0DynMinOffset;
     view->Receiver[CBOR_RECEIVER_ID_GNSS1].type = (uint8_t)(((uint32_t)src->ioConfig & ((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET))) / CBOR_BIND_LSB(((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET))));
     view->Receiver[CBOR_RECEIVER_ID_GNSS1].port = (uint8_t)(((uint32_t)src->ioConfig & ((uint32_t)(IO_CONFIG_GNSS_SOURCE_MASK << IO_CONFIG_GNSS1_SOURCE_OFFSET))) / CBOR_BIND_LSB(((uint32_t)(IO_CONFIG_GNSS_SOURCE_MASK << IO_CONFIG_GNSS1_SOURCE_OFFSET))));
     view->Receiver[CBOR_RECEIVER_ID_GNSS1].ppsPin = (uint8_t)(((uint32_t)src->ioConfig & ((uint32_t)(IO_CFG_GNSS1_PPS_SOURCE_BITMASK))) / CBOR_BIND_LSB(((uint32_t)(IO_CFG_GNSS1_PPS_SOURCE_BITMASK))));
@@ -728,7 +728,7 @@ bool cbor_flash_config_from_config_gnss(nvm_flash_cfg_t *dst, const cbor_config_
     dst->gnssSatSigConst = view->Receivers.satSignals;
     dst->gnssMinimumElevation = view->Receivers.minElevation;
     dst->gnssCn0Minimum = view->Receivers.cn0Min;
-    dst->gnssCn0DynMinOffset = view->Receivers.cn0DynOffset;
+    dst->gnssRtkCn0DynMinOffset = view->Receivers.cn0DynOffset;
     dst->ioConfig = (dst->ioConfig & ~((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET))) | (((uint32_t)view->Receiver[CBOR_RECEIVER_ID_GNSS1].type * CBOR_BIND_LSB(((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET)))) & ((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET)));
     dst->ioConfig = (dst->ioConfig & ~((uint32_t)(IO_CONFIG_GNSS_SOURCE_MASK << IO_CONFIG_GNSS1_SOURCE_OFFSET))) | (((uint32_t)view->Receiver[CBOR_RECEIVER_ID_GNSS1].port * CBOR_BIND_LSB(((uint32_t)(IO_CONFIG_GNSS_SOURCE_MASK << IO_CONFIG_GNSS1_SOURCE_OFFSET)))) & ((uint32_t)(IO_CONFIG_GNSS_SOURCE_MASK << IO_CONFIG_GNSS1_SOURCE_OFFSET)));
     dst->ioConfig = (dst->ioConfig & ~((uint32_t)(IO_CFG_GNSS1_PPS_SOURCE_BITMASK))) | (((uint32_t)view->Receiver[CBOR_RECEIVER_ID_GNSS1].ppsPin * CBOR_BIND_LSB(((uint32_t)(IO_CFG_GNSS1_PPS_SOURCE_BITMASK)))) & ((uint32_t)(IO_CFG_GNSS1_PPS_SOURCE_BITMASK)));
@@ -1066,7 +1066,7 @@ _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssTimeUserDelay, float: 1, def
 _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssSatSigConst, uint16_t: 1, default: 0), "CONFIG_GNSS.Receivers.satSignals: type differs from its member");
 _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssMinimumElevation, float: 1, default: 0), "CONFIG_GNSS.Receivers.minElevation: type differs from its member");
 _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssCn0Minimum, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0Min: type differs from its member");
-_Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssCn0DynMinOffset, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0DynOffset: type differs from its member");
+_Static_assert(_Generic(((nvm_flash_cfg_t *)0)->gnssRtkCn0DynMinOffset, uint8_t: 1, default: 0), "CONFIG_GNSS.Receivers.cn0DynOffset: type differs from its member");
 _Static_assert(((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET)) != 0u, "CONFIG_GNSS.Receiver.GNSS1.type: mask is zero");
 _Static_assert(sizeof(((nvm_flash_cfg_t *)0)->ioConfig) <= 4, "CONFIG_GNSS.Receiver.GNSS1.type: a mask needs an integer member of at most 32 bits");
 _Static_assert((((uint32_t)(IO_CONFIG_GNSS_TYPE_MASK << IO_CONFIG_GNSS1_TYPE_OFFSET)) >> 1 >> (8 * sizeof(((nvm_flash_cfg_t *)0)->ioConfig) - 1)) == 0u, "CONFIG_GNSS.Receiver.GNSS1.type: mask is wider than its member");
