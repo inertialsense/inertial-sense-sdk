@@ -1445,10 +1445,10 @@ typedef struct PACKED {
 
     uint8_t cnoUsed;  //!< Mean carrier to noise ratio of the satellites used in the position solution, in dBHz rounded to the nearest whole dBHz. 0 if satsUsed is 0.
 
-    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< The receiver's model, firmware version and build as one NUL-terminated string, "<model> - fw<version> (<hash>)", for example
-                                               //!< "ZED-X20D - fw2.00 (14cdfd)". The model builds it from what it knows of the receiver, so the style is the same for every receiver; a part that the
-                                               //!< receiver does not report is left out. Truncated on the right to 31 characters. A model that builds none gives the version text DID_GNSSn_VERSION
-                                               //!< carries (gnss_version_t.swVersion), or the model's name where the receiver reports no version.
+    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< The receiver's model, firmware version and build hash as one NUL-terminated string, "<model> - fw<version> (<hash>)", for example
+                                               //!< "ZED-X20D - fw2.0.0 (14cdfd)". Built from the dev_info_t that the GNSS engine keeps for the receiver feeding this index, so the style is the same for
+                                               //!< every receiver; a part that the receiver does not report is left out. Truncated on the right to 31 characters. Where no dev_info_t is available the
+                                               //!< version text DID_GNSSn_VERSION carries (gnss_version_t.swVersion) is used, or the model's name where the receiver reports no version.
 
     uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (48 bytes) so that band can be left off.
 
