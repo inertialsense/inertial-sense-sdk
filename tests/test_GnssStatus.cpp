@@ -33,7 +33,7 @@ const uint32_t SINGLE_BIT_FLAGS[] = {
 }  // namespace
 
 TEST(GnssStatusLayout, SizeAndOffsetsAreStable) {
-    EXPECT_EQ(sizeof(gnss_status_t), 96u);
+    EXPECT_EQ(sizeof(gnss_status_t), 104u);
     EXPECT_EQ(offsetof(gnss_status_t, timeOfWeekMs), 0u);
     EXPECT_EQ(offsetof(gnss_status_t, status), 4u);
     EXPECT_EQ(offsetof(gnss_status_t, initStep), 8u);
@@ -43,8 +43,8 @@ TEST(GnssStatusLayout, SizeAndOffsetsAreStable) {
     EXPECT_EQ(offsetof(gnss_status_t, satsUsed), 13u);
     EXPECT_EQ(offsetof(gnss_status_t, cnoUsed), 14u);
     EXPECT_EQ(offsetof(gnss_status_t, rcvrInfo), 15u);
-    EXPECT_EQ(offsetof(gnss_status_t, reserved), 39u);
-    EXPECT_EQ(offsetof(gnss_status_t, band), 40u);
+    EXPECT_EQ(offsetof(gnss_status_t, reserved), 47u);
+    EXPECT_EQ(offsetof(gnss_status_t, band), 48u);
 }
 
 TEST(GnssStatusLayout, BandTableIsAnOptionalTailAfterAnAlignedFixedPart) {

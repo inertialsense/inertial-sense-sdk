@@ -1407,7 +1407,7 @@ enum eGnssRcvrStatus {
                                         GNSS_RCVR_STATUS_GENERAL_FAULT),  //!< Mask of the receiver-reported fault bits
 };
 
-#define GNSS_STATUS_RCVR_INFO_LEN 24  //!< Size of gnss_status_t.rcvrInfo, including the terminating NUL
+#define GNSS_STATUS_RCVR_INFO_LEN 32  //!< Size of gnss_status_t.rcvrInfo, including the terminating NUL
 #define GNSS_STATUS_NUM_CONST     7   //!< Constellations in gnss_status_t.band, first index = gnssId - SAT_SV_GNSS_ID_GPS: GPS, SBAS, Galileo, BeiDou, QZSS, GLONASS, NavIC. IMES is not reported.
 
 /** @brief Tracked satellites and their signal strength for one constellation and frequency band, one entry of gnss_status_t.band. */
@@ -1445,13 +1445,15 @@ typedef struct PACKED {
 
     uint8_t cnoUsed;  //!< Mean carrier to noise ratio of the satellites used in the position solution, in dBHz rounded to the nearest whole dBHz. 0 if satsUsed is 0.
 
-    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< The receiver's software version text as DID_GNSSn_VERSION carries it (gnss_version_t.swVersion), NUL-terminated and truncated on the right to 23
-                                               //!< characters. Empty if the receiver has published no version.
+    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< The receiver's model, firmware version and build as one NUL-terminated string, "<model> - fw<version> (<hash>)", for example
+                                               //!< "ZED-X20D - fw2.00 (14cdfd)". The model builds it from what it knows of the receiver, so the style is the same for every receiver; a part that the
+                                               //!< receiver does not report is left out. Truncated on the right to 31 characters. A model that builds none gives the version text DID_GNSSn_VERSION
+                                               //!< carries (gnss_version_t.swVersion), or the model's name where the receiver reports no version.
 
-    uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (40 bytes) so that band can be left off.
+    uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (48 bytes) so that band can be left off.
 
     gnss_status_band_t band[GNSS_STATUS_NUM_CONST]
-                           [GNSS_BAND_COUNT];  //!< OPTIONAL TAIL: the message may be sent without this array (the message is then 40 bytes). Tracked satellite count and mean carrier to noise ratio
+                           [GNSS_BAND_COUNT];  //!< OPTIONAL TAIL: the message may be sent without this array (the message is then 48 bytes). Tracked satellite count and mean carrier to noise ratio
                                                //!< per constellation and frequency band, indexed [gnssId - SAT_SV_GNSS_ID_GPS][eGnssBand]. Only satellites that count as tracked (see satsTracked) are
                                                //!< included. Derived from DID_GNSSn_SIG, with the elevation check taken from DID_GNSSn_SAT.
 } gnss_status_t;
