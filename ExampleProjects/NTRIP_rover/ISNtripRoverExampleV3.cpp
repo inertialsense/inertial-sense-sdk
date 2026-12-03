@@ -34,6 +34,10 @@ public:
     gnss_rtk_rel_t   rel = {};
     double lastImxUptime = 0;
     double lastGpxUptime = 0;
+    bool ntripStarted = false;          // true once the initial ntrip.connect() has been attempted
+    bool ntripWasConnected = false;
+    std::string lastNtripMsg;           // last NTRIP status message printed (to avoid repeating it every loop)
+    time_t lastNtripMsgTime = 0;
 
     NtripRover(const std::string& serPort, const std::string& ntrip_url) : ISDevice(), ntripUrl(ntrip_url) {
         // bind to the physical serial port (hardware) and assign to the device
@@ -67,13 +71,38 @@ public:
     bool step() override {
         if ((GNSS_STATUS_FIX_MASK & gps.status) >= GNSS_STATUS_FIX_3D) {
             // Once we have a GNSS position, we can start to do NTRIP things...
-            if (!ntrip.isConnected())
-                ntrip.connect(ntripUrl);    // if we're not connected, connect
-            else
-                ntrip.step();               // if we are connected, call the CorrectionService's step() function to process and forward received data from the service
+            if (!ntripStarted) {
+                ntripStarted = true;
+                ntrip.connect(ntripUrl);    // connect once; if it fails, ntrip.step() below retries with its own backoff
+            }
+            ntrip.step();                   // process and forward received data; also reconnects (with backoff) if the connection is down
+            reportNtripStatus();
         }
 
         return ISDevice::step();            // call the parent's step() function to do all the usual ISDevice functions
+    }
+
+    /**
+     * Prints the NTRIP connection state when it changes, and repeats an unresolved failure at most
+     * every NTRIP_REPORT_INTERVAL_S seconds, so a persistent failure is visible without flooding the console.
+     */
+    void reportNtripStatus() {
+        static const int NTRIP_REPORT_INTERVAL_S = 10;
+        time_t now = time(NULLPTR);
+        if (ntrip.isConnected()) {
+            if (!ntripWasConnected)
+                printf("NTRIP: connected to caster\n");
+            ntripWasConnected = true;
+            lastNtripMsg.clear();
+            return;
+        }
+        ntripWasConnected = false;
+        const std::string& msg = ntrip.getLastResultString();
+        if (!msg.empty() && ((msg != lastNtripMsg) || (now - lastNtripMsgTime >= NTRIP_REPORT_INTERVAL_S))) {
+            printf("NTRIP: %s\n", msg.c_str());
+            lastNtripMsg = msg;
+            lastNtripMsgTime = now;
+        }
     }
 
     int onIsbDataHandler(p_data_t* data, port_handle_t port) override {
@@ -149,31 +178,61 @@ public:
     }
 };
 
+static void printUsage(const char* exeName)
+{
+    printf("Usage: %s <serial_port> <ntrip_url>\n", exeName);
+    printf("       %s -h | --help\n\n", exeName);
+    printf("Arguments:\n");
+    printf("  serial_port   Serial port of the Inertial Sense device (e.g. /dev/ttyACM0, COM3)\n");
+    printf("  ntrip_url     RTK base (NTRIP caster) connection string, in the form:\n");
+    printf("                  ntrip://[username:password@]host:port/mountpoint\n\n");
+    printf("Example:\n");
+    printf("  %s /dev/ttyACM0 ntrip://myuser:mypass@192.168.1.100:7777/MOUNT\n\n", exeName);
+    printf("Note: do not include angle brackets (< >) in the URL; the shell treats them as redirects.\n");
+    printf("In Visual Studio IDE, set the arguments through: Project Properties -> Debugging -> Command Arguments\n");
+}
+
 int main(int argc, char* argv[])
 {
-    if (argc < 2)
+    const char* exeName = (argc > 0 && argv[0]) ? argv[0] : "ISNtripRoverExample";
+
+    for (int i = 1; i < argc; i++) {
+        std::string arg(argv[i]);
+        if (arg == "-h" || arg == "--help") {
+            printUsage(exeName);
+            return 0;
+        }
+    }
+
+    if (argc != 3)
     {
-        printf("Please pass the com port and the RTK base connection string as the 1st and 2nd arguments.\r\n");
-        printf("In Visual Studio IDE, this can be done through \"Project Properties -> Debugging ->.\r\n");
-        printf("Command Arguments\": /dev/ttyACM0 ntrip://<username>:<password>@192.168.1.100:7777/<mountpoint>\r\n");
+        printf("Error: expected 2 arguments (serial port and NTRIP URL), but got %d.\n\n", argc - 1);
+        printUsage(exeName);
         return -1;
     }
 
     std::string serialPort(argv[1]);
     std::string ntripUrl(argv[2]);
 
-    NtripRover myRover(serialPort, ntripUrl);   // instantiate our custom ISDevice
+    if (ntripUrl.rfind("ntrip://", 0) != 0) {
+        printf("Error: invalid NTRIP URL \"%s\" (must start with \"ntrip://\").\n\n", ntripUrl.c_str());
+        printUsage(exeName);
+        return -1;
+    }
 
-    if (!myRover.connect()) {
+    // ISDevice uses shared_from_this(), so it must be owned by a shared_ptr (not stack-allocated)
+    auto myRover = std::make_shared<NtripRover>(serialPort, ntripUrl);   // instantiate our custom ISDevice
+
+    if (!myRover->connect()) {
         printf("Unable to connect to the specified port.\r\n");
         return -2;
     }
 
-    myRover.configure();    // Once we're connected, we need to configure the device
+    myRover->configure();    // Once we're connected, we need to configure the device
 
     // Main loop
     while (1) {
-        myRover.step();
+        myRover->step();
         SLEEP_MS(1);
     }
 }
