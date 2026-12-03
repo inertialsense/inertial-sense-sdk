@@ -22,6 +22,7 @@
  * cases pin exact values field-by-field and run everywhere, and the real-fixture case asserts the
  * measured corpus numbers and skips when the corpus is absent.
  *
+ * @author Hephaestus Claudius-Maximus on 2026-09-23
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -884,6 +885,66 @@ TEST(IndexUpgradeV20, PreservesEveryDidOffsetAndPayloadTimestamp) {
     }
     EXPECT_EQ(observed, 0u)
         << "a v2.0 sidecar carries no observed WHEN; nothing may claim to have one";
+
+    ISFileManager::DeleteDirectory(dir.string());
+}
+
+// A sidecar written before DECLARES_TS_VALIDITY existed has HAS_TIMESTAMP clear on every record. When the reader trusts
+// such a sidecar, it must apply the historical rule (a non-zero timestamp is a timestamp) rather than pass the clear bits
+// on: ISLogWriter declares validity unconditionally, so a log baked from this reader would otherwise mark every
+// timestamp null.
+TEST(IndexTrustedLegacy, ASidecarThatNeverDeclaredValidityKeepsItsTimestamps) {
+    const fs::path dir = makeTempDir("legacyts");
+    const fs::path seg = writeSegment(dir, 322002u, 30);
+    ASSERT_FALSE(seg.empty());
+
+    idx::is_log_idx_header_t hdr{};
+    std::vector<idx::is_log_idx_record_v2_t> recs;
+    std::size_t nonZero = 0;
+    {
+        auto clean = ISLogReader::openSegment(seg);
+        ASSERT_TRUE(clean.has_value());
+        hdr = clean->header();
+        for (auto v : clean->allRecords()) {
+            idx::is_log_idx_record_v2_t rec{};
+            rec.timestamp = v.timestamp().value;
+            rec.offset = v.offsetInFile();
+            rec.did = v.did();
+            rec.flags = v.flags() & ~idx::IS_LOG_IDX_REC_FLAG_HAS_TIMESTAMP;  // as a legacy writer left it
+            rec.log_time_offset_ms = v.logTimeOffsetMs();
+            if (rec.timestamp != 0) ++nonZero;
+            recs.push_back(rec);
+        }
+    }
+    ASSERT_GT(nonZero, 0u);
+
+    fs::path idxPath = seg;
+    idxPath.replace_extension(".idx");
+    {
+        idx::is_log_idx_header_t legacy = hdr;
+        legacy.total_records = recs.size();
+        legacy.flags &= ~idx::IS_LOG_IDX_HDR_FLAG_DECLARES_TS_VALIDITY;
+        uint8_t hb[idx::IS_LOG_IDX_HEADER_SIZE];
+        idx::serializeHeader(hb, legacy);
+        std::ofstream out(idxPath, std::ios::binary | std::ios::trunc);
+        ASSERT_TRUE(out.good());
+        out.write(reinterpret_cast<const char*>(hb), sizeof(hb));
+        for (const auto& rec : recs) {
+            uint8_t rb[idx::IS_LOG_IDX_RECORD_V2_1_SIZE];
+            idx::serializeRecord(rb, rec);
+            out.write(reinterpret_cast<const char*>(rb), sizeof(rb));
+        }
+    }
+
+    auto r = ISLogReader::openSegment(seg);
+    ASSERT_TRUE(r.has_value());
+    ASSERT_TRUE(r->hadOnDiskIndex()) << "the legacy sidecar should have been trusted, not rebuilt";
+    std::size_t k = 0;
+    for (auto v : r->allRecords()) {
+        const bool declared = (v.flags() & idx::IS_LOG_IDX_REC_FLAG_HAS_TIMESTAMP) != 0;
+        EXPECT_EQ(declared, v.timestamp().value != 0) << "record " << k << ": HAS_TIMESTAMP does not follow the historical rule";
+        ++k;
+    }
 
     ISFileManager::DeleteDirectory(dir.string());
 }

@@ -34,9 +34,10 @@ message(STATUS "SDK library: ${IS_SDK_LIBRARY}")
 if(NOT EXISTS "${IS_SDK_INCLUDE_DIR}/inertial-sense-sdk/NtripCorrectionService.h")
     set(_shim "${CMAKE_CURRENT_BINARY_DIR}/sdk-include")
     file(MAKE_DIRECTORY "${_shim}")
-    if(NOT EXISTS "${_shim}/inertial-sense-sdk")
-        file(CREATE_LINK "${IS_SDK_INCLUDE_DIR}" "${_shim}/inertial-sense-sdk" SYMBOLIC)
-    endif()
+    # Recreated on every configure, so a reconfigure with a different IS_SDK_INCLUDE_DIR does not keep compiling
+    # against the previous tree's headers while linking the newly selected library.
+    file(REMOVE "${_shim}/inertial-sense-sdk")
+    file(CREATE_LINK "${IS_SDK_INCLUDE_DIR}" "${_shim}/inertial-sense-sdk" SYMBOLIC)
     set(IS_SDK_ROOT_INCLUDE_DIR "${IS_SDK_INCLUDE_DIR}")
     set(IS_SDK_INCLUDE_DIR "${_shim}")
     message(STATUS "SDK headers (shimmed): ${IS_SDK_INCLUDE_DIR}")
