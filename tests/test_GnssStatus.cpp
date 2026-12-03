@@ -37,13 +37,13 @@ TEST(GnssStatusLayout, SizeAndOffsetsAreStable) {
     EXPECT_EQ(offsetof(gnss_status_t, timeOfWeekMs), 0u);
     EXPECT_EQ(offsetof(gnss_status_t, status), 4u);
     EXPECT_EQ(offsetof(gnss_status_t, initStep), 8u);
-    EXPECT_EQ(offsetof(gnss_status_t, initCount), 9u);
-    EXPECT_EQ(offsetof(gnss_status_t, rxErrorCount), 10u);
-    EXPECT_EQ(offsetof(gnss_status_t, satsTracked), 12u);
-    EXPECT_EQ(offsetof(gnss_status_t, satsUsed), 13u);
-    EXPECT_EQ(offsetof(gnss_status_t, cnoUsed), 14u);
-    EXPECT_EQ(offsetof(gnss_status_t, rcvrInfo), 15u);
-    EXPECT_EQ(offsetof(gnss_status_t, reserved), 47u);
+    EXPECT_EQ(offsetof(gnss_status_t, faultReason), 9u);
+    EXPECT_EQ(offsetof(gnss_status_t, initCount), 10u);
+    EXPECT_EQ(offsetof(gnss_status_t, rxErrorCount), 11u);
+    EXPECT_EQ(offsetof(gnss_status_t, satsTracked), 13u);
+    EXPECT_EQ(offsetof(gnss_status_t, satsUsed), 14u);
+    EXPECT_EQ(offsetof(gnss_status_t, cnoUsed), 15u);
+    EXPECT_EQ(offsetof(gnss_status_t, rcvrInfo), 16u);
     EXPECT_EQ(offsetof(gnss_status_t, band), 48u);
 }
 
@@ -115,17 +115,10 @@ TEST(GnssStatusMapping, EveryFieldIsMappedAtItsStructOffset) {
         size_t offset;
     };
     const Expected fields[] = {
-        {"timeOfWeekMs", offsetof(gnss_status_t, timeOfWeekMs)},
-        {"status", offsetof(gnss_status_t, status)},
-        {"initStep", offsetof(gnss_status_t, initStep)},
-        {"initCount", offsetof(gnss_status_t, initCount)},
-        {"rxErrorCount", offsetof(gnss_status_t, rxErrorCount)},
-        {"satsTracked", offsetof(gnss_status_t, satsTracked)},
-        {"satsUsed", offsetof(gnss_status_t, satsUsed)},
-        {"cnoUsed", offsetof(gnss_status_t, cnoUsed)},
-        {"rcvrInfo", offsetof(gnss_status_t, rcvrInfo)},
-        {"reserved", offsetof(gnss_status_t, reserved)},
-        {"band", offsetof(gnss_status_t, band)},
+        {"timeOfWeekMs", offsetof(gnss_status_t, timeOfWeekMs)}, {"status", offsetof(gnss_status_t, status)},       {"initStep", offsetof(gnss_status_t, initStep)},
+        {"faultReason", offsetof(gnss_status_t, faultReason)},   {"initCount", offsetof(gnss_status_t, initCount)}, {"rxErrorCount", offsetof(gnss_status_t, rxErrorCount)},
+        {"satsTracked", offsetof(gnss_status_t, satsTracked)},   {"satsUsed", offsetof(gnss_status_t, satsUsed)},   {"cnoUsed", offsetof(gnss_status_t, cnoUsed)},
+        {"rcvrInfo", offsetof(gnss_status_t, rcvrInfo)},         {"band", offsetof(gnss_status_t, band)},
     };
     for (uint32_t did : {(uint32_t)DID_GNSS1_STATUS, (uint32_t)DID_GNSS2_STATUS}) {
         const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(did);
@@ -218,6 +211,18 @@ TEST(GnssStatusDisplay, TheConsoleFormatNamesThePhaseTheStepTheFlagsAndTheBands)
                                  "L1  12 @ 42 dBHz", "L5   8 @ 39 dBHz", "Galileo", "E5B  5 @ 37 dBHz"})
         EXPECT_NE(pretty.find(expected), std::string::npos) << expected << " is missing from:\n" << pretty;
     EXPECT_EQ(pretty.find("BeiDou"), std::string::npos) << "a constellation with no tracked satellites is not listed";
+
+    EXPECT_NE(pretty.find("Init step: SetPortProtocols"), std::string::npos) << "a receiver that is configuring labels the step as the step being run:\n" << pretty;
+
+    // Running with a warning: the step is the one that failed, and says why.
+    st.status |= GNSS_RCVR_STATUS_CONFIG_DEGRADED;
+    st.faultReason = 2;
+    const std::string degraded = display.DataToStringGnssStatus(st, hdr);
+    EXPECT_NE(degraded.find("Running (with warnings)"), std::string::npos) << degraded;
+    EXPECT_NE(degraded.find("Fault step: SetPortProtocols (code 2)"), std::string::npos) << degraded;
+    EXPECT_EQ(degraded.find("Init step"), std::string::npos) << degraded;
+    st.status &= ~(uint32_t)GNSS_RCVR_STATUS_CONFIG_DEGRADED;
+    st.faultReason = 0;
 
     display.SetDisplayMode(cInertialSenseDisplay::DMODE_SCROLL);
     const std::string line = display.DataToStringGnssStatus(st, hdr);

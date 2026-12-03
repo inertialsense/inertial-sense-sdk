@@ -608,7 +608,8 @@ status_field_decode_t buildGnssRcvrStatusDecode() {
                                     }));
     d.subfields.back().isError = true;  // the Fault value is an error; the sub-field carries one
 
-    d.subfields.push_back(bitField("Config degraded", GNSS_RCVR_STATUS_CONFIG_DEGRADED, false, "0x00000008 - Running, but a configuration step the receiver can run without failed (see initStep)"));
+    d.subfields.push_back(
+        bitField("Config degraded", GNSS_RCVR_STATUS_CONFIG_DEGRADED, false, "0x00000008 - Running, but a configuration step the receiver can run without failed (see initStep)"));
     d.subfields.push_back(bitField("Corrections accepted", GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED, false, "0x00000010 - Correction data is being forwarded to the receiver"));
     d.subfields.push_back(bitField("Data stale", GNSS_RCVR_STATUS_DATA_STALE, true, "0x00000020 - No valid frame from the receiver within the stale threshold"));
     d.subfields.push_back(bitField("Rx overrun", GNSS_RCVR_STATUS_RX_OVERRUN, true, "0x00000040 - The receiver's receive path overran"));

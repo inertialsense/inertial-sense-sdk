@@ -1428,9 +1428,13 @@ typedef struct PACKED {
 
     uint32_t status;  //!< Receiver status bitflags (see eGnssRcvrStatus): [0x00000007] lifecycle phase, [0x00006000] antenna state, remaining bits are single-bit flags
 
-    uint8_t initStep;  //!< Current init stage as a step id (gnss::GnssStep, one vocabulary for every receiver model): the step being run while the receiver is CONFIGURING; the
-                       //!< step that failed while it is in the FAULT phase; the step that last gave a warning while it is RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set. 0 = no step: OFF, or
-                       //!< init completed with no warning.
+    uint8_t initStep;  //!< Init stage as a step id (gnss::GnssStep, one vocabulary for every receiver model): the step being run while the receiver is CONFIGURING; the step that
+                       //!< failed while it is in the FAULT phase; the step that last gave a warning while it is RUNNING with GNSS_RCVR_STATUS_CONFIG_DEGRADED set. 0 = no step: OFF, or
+                       //!< init completed with no warning. A display should label it as a fault step when the phase is FAULT or CONFIG_DEGRADED is set.
+
+    uint8_t faultReason;  //!< Opaque diagnostic code for why the step in initStep failed. Its values are defined by Inertial Sense firmware, are meaningful only to Inertial Sense, and may change between
+                          //!< releases; report the number with the step when asking for support. While CONFIGURING it describes the last failed attempt of the current step, so a step that is being
+                          //!< retried shows its failure; in the FAULT phase and while RUNNING with CONFIG_DEGRADED set it describes the failure that ended or degraded configuration. 0 = none.
 
     uint8_t initCount;  //!< Number of times init has had to start over since boot (e.g. after a fault, receiver reset, or reconfigure). 0 = the first init pass, never restarted; any non-zero value
                         //!< means init has restarted at least once. Counts 1..255, then wraps back to 1 (never to 0), so a receiver that keeps restarting keeps showing a changing count. A count that
@@ -1450,8 +1454,6 @@ typedef struct PACKED {
                                                //!< the same for every receiver; a part that the receiver does not report is left out. Truncated on the right to 31 characters. Where no
                                                //!< dev_info_t is available the version text DID_GNSSn_VERSION carries (gnss_version_t.swVersion) is used, or the model's name where the
                                                //!< receiver reports no version.
-
-    uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (48 bytes) so that band can be left off.
 
     gnss_status_band_t band[GNSS_STATUS_NUM_CONST]
                            [GNSS_BAND_COUNT];  //!< OPTIONAL TAIL: the message may be sent without this array (the message is then 48 bytes). Tracked satellite count and mean carrier to noise ratio

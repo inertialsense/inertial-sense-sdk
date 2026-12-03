@@ -1673,15 +1673,15 @@ static void PopulateMapGnssStatus(data_set_t data_set[DID_COUNT], uint32_t did) 
         .renderExtended = renderGnssRcvrStatus;
     mapper
         .AddMember("initStep", &gnss_status_t::initStep, DATA_TYPE_UINT8, "",
-                   "Current init step (gnss::GnssStep): the step being run, the step that failed while faulted, or the step that warned while degraded", DATA_FLAGS_READ_ONLY)
+                   "Init step (gnss::GnssStep): the step being run, the step that failed while faulted, or the step that warned while degraded", DATA_FLAGS_READ_ONLY)
         .renderExtended = renderGnssInitStep;
+    mapper.AddMember("faultReason", &gnss_status_t::faultReason, DATA_TYPE_UINT8, "", "Opaque diagnostic code for why the init step failed; meaningful to Inertial Sense only; 0 = none", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("initCount", &gnss_status_t::initCount, DATA_TYPE_UINT8, "", "Times init has started over since boot; 0 = never restarted, wraps 255 to 1", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("rxErrorCount", &gnss_status_t::rxErrorCount, DATA_TYPE_UINT16, "", "Frames from the receiver that failed checksum or parsing since boot", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("satsTracked", &gnss_status_t::satsTracked, DATA_TYPE_UINT8, "", "Satellites tracked: non-zero C/N0 and a known elevation", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("satsUsed", &gnss_status_t::satsUsed, DATA_TYPE_UINT8, "", "Satellites used in the position solution", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("cnoUsed", &gnss_status_t::cnoUsed, DATA_TYPE_UINT8, "dBHz", "Mean C/N0 of the satellites used in the solution", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("rcvrInfo", &gnss_status_t::rcvrInfo, DATA_TYPE_STRING, "", "Receiver type and firmware version", DATA_FLAGS_READ_ONLY);
-    mapper.AddMember2("reserved", offsetof(gnss_status_t, reserved), DATA_TYPE_BINARY, "", "Reserved, always 0", DATA_FLAGS_READ_ONLY, 1.0, (uint32_t)sizeof(gnss_status_t::reserved));
     mapper.AddMember2("band", offsetof(gnss_status_t, band), DATA_TYPE_BINARY, "", "Tracked satellite count and mean C/N0 per constellation and band, [constellation][band] pairs of count, cno",
                       DATA_FLAGS_READ_ONLY, 1.0, (uint32_t)sizeof(gnss_status_t::band));
 }

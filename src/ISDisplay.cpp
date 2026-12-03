@@ -1668,18 +1668,23 @@ std::string cInertialSenseDisplay::DataToStringGnssStatus(const gnss_status_t& s
         const std::vector<status_value_label_t>& names = dec->subfields[0].values;
         if (st.initStep < names.size()) step = names[st.initStep].label;
     }
+    // The step id means the step being run during init, but the step that failed once the receiver has faulted or is running degraded.
+    const bool faulted = (st.status & GNSS_RCVR_STATUS_PHASE_MASK) == GNSS_RCVR_PHASE_FAULT || (st.status & GNSS_RCVR_STATUS_CONFIG_DEGRADED);
+    if ((st.status & GNSS_RCVR_STATUS_PHASE_MASK) == GNSS_RCVR_PHASE_RUNNING && (st.status & GNSS_RCVR_STATUS_CONFIG_DEGRADED)) phase += " (with warnings)";
+    const char* stepLabel = faulted ? "Fault step" : "Init step";
+    if (faulted && st.faultReason != 0) step += " (code " + std::to_string(st.faultReason) + ")";
     if (flags.empty()) flags = "none";
     const int infoLen = (int)strnlen(st.rcvrInfo, sizeof(st.rcvrInfo));
 
     if (m_displayMode == DMODE_SCROLL) {
-        ptr += SNPRINTF(ptr, ptrEnd - ptr, " %dms %s, step %s, %d restarts, %d tracked, %d used, %d dBHz, %d errors, [%s] %.*s", st.timeOfWeekMs, phase.c_str(), step.c_str(), st.initCount,
-                        st.satsTracked, st.satsUsed, st.cnoUsed, st.rxErrorCount, flags.c_str(), infoLen, st.rcvrInfo);
+        ptr += SNPRINTF(ptr, ptrEnd - ptr, " %dms %s, %s %s, %d restarts, %d tracked, %d used, %d dBHz, %d errors, [%s] %.*s", st.timeOfWeekMs, phase.c_str(), faulted ? "fault step" : "step",
+                        step.c_str(), st.initCount, st.satsTracked, st.satsUsed, st.cnoUsed, st.rxErrorCount, flags.c_str(), infoLen, st.rcvrInfo);
         return std::string(buf);
     }
 
     ptr += SNPRINTF(ptr, ptrEnd - ptr, " %dms  %s  0x%08x\n", st.timeOfWeekMs, phase.c_str(), st.status);
     ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tReceiver: %.*s   Frame errors: %d\n", infoLen, st.rcvrInfo, st.rxErrorCount);
-    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tInit step: %s   Restarts: %d   Antenna: %s\n", step.c_str(), st.initCount, antenna.c_str());
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\t%s: %s   Restarts: %d   Antenna: %s\n", stepLabel, step.c_str(), st.initCount, antenna.c_str());
     ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tFlags: %s\n", flags.c_str());
     ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tSatellites: %d tracked, %d used, mean C/N0 of those used %d dBHz\n", st.satsTracked, st.satsUsed, st.cnoUsed);
 
