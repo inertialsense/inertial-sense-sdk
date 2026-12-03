@@ -1,3 +1,12 @@
+/**
+ * @file ISDataMappings.cpp
+ * @brief Name, type, unit and description of every field of every data set (DID), used by hosts to read,
+ *        display, log and set data sets by field name.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
@@ -1974,8 +1983,12 @@ static void PopulateMapNvmFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
     mapper.AddMember2("wheelConfig.track_width", offsetof(nvm_flash_cfg_t, wheelConfig.track_width), DATA_TYPE_F32, "m", "Distance between the left and right wheels");
     mapper.AddMember2("wheelConfig.radius", offsetof(nvm_flash_cfg_t, wheelConfig.radius), DATA_TYPE_F32, "m", "Wheel radius");
     mapper.AddMember("debug", &nvm_flash_cfg_t::debug, DATA_TYPE_UINT8);
-    mapper.AddMember("gnssCn0Minimum", &nvm_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ", "GNSS CN0 absolute minimum threshold for signals.  Used to filter signals in RTK solution.");
-    mapper.AddMember("gnssCn0DynMinOffset", &nvm_flash_cfg_t::gnssCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ", "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in RTK solution. To disable, set gnssCn0DynMinOffset to zero and increase gnssCn0Minimum.");
+    mapper.AddMember("gnssCn0Minimum", &nvm_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ",
+                     "GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in the GNSS receivers' own position solutions (not NovAtel). "
+                     "0 leaves the receivers' own limits.");
+    mapper.AddMember("gnssRtkCn0DynMinOffset", &nvm_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ",
+                     "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only. "
+                     "To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.");
     mapper.AddMember("imuRejectThreshGyroLow", &nvm_flash_cfg_t::imuRejectThreshGyroLow, DATA_TYPE_UINT8, "", "IMU gyro rejection threshold.");
     mapper.AddMember("imuRejectThreshGyroHigh", &nvm_flash_cfg_t::imuRejectThreshGyroHigh, DATA_TYPE_UINT8, "", "IMU gyro rejection threshold.");
     mapper.AddMember("imuShockDetectLatencyMs", &nvm_flash_cfg_t::imuShockDetectLatencyMs, DATA_TYPE_UINT8, "ms", "IMU shock detection latency.  Time used for EKF rewind to prevent shock from influencing EKF estimates.");
@@ -2036,8 +2049,12 @@ static void PopulateMapGpxFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
     str += "baseOut{G1(b=Ubx,c=Rtcm)/G2(d=Ubx,e=Rtcm)=";    // RTCM (c != 0x0)  0x000#00
     str += "[S0=0x1,S1=0x2,S2=0x4,USB=0x8]})";              // Ser0 (x == 0x1)  0x000100
     mapper.AddMember("RTKCfgBits", &gpx_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderRTKCfgBits;
-    mapper.AddMember("gnssCn0Minimum", &gpx_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ", "GNSS CN0 absolute minimum threshold for signals.  Used to filter signals in RTK solution.");
-    mapper.AddMember("gnssCn0DynMinOffset", &gpx_flash_cfg_t::gnssCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ", "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in RTK solution. To disable, set gnssCn0DynMinOffset to zero and increase gnssCn0Minimum.");
+    mapper.AddMember("gnssCn0Minimum", &gpx_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ",
+                     "GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in the GNSS receivers' own position solutions (not NovAtel). "
+                     "0 leaves the receivers' own limits.");
+    mapper.AddMember("gnssRtkCn0DynMinOffset", &gpx_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ",
+                     "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only. "
+                     "To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.");
     mapper.AddArray("reserved1", &gpx_flash_cfg_t::reserved1, DATA_TYPE_UINT8, 2);
     mapper.AddMember("sysCfgBits", &gpx_flash_cfg_t::sysCfgBits, DATA_TYPE_UINT32, "", "System configuration bits (see eGpxSysConfigBits): 0x1=disable VCC_RF, 0x2=ext aiding latency timing, brownout reset threshold", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderGpxSysCfgBits;
     mapper.AddMember("reserved2", &gpx_flash_cfg_t::reserved2, DATA_TYPE_UINT32);
