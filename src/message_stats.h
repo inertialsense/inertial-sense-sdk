@@ -116,13 +116,10 @@ public:
     /** @brief Current local time formatted as "[HH:MM:SS.mmm] ", the prefix used for each message history line. */
     static std::string getCurrentTimeString();
 
-    /** @brief Reset all statistics and history to initial state. */
+    /** @brief Reset all statistics and history to initial state, covering every protocol in mul_stats_t. */
     void clear()
     {
-        stats.isb.clear();
-        stats.nmea.clear();
-        stats.ublox.clear();
-        stats.rtcm3.clear();
+        stats = {};
         history.clear();
         historyPaused = false;
         update = false;

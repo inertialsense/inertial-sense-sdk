@@ -1,9 +1,14 @@
-// SN-8308: unit tests for MessageStats, covering the counting/dt
-// bookkeeping shared by EvalTool's Log Summary and cltool's stream
-// stats display. Exercises MessageStats::append() directly against
-// non-ISB protocol types (NMEA/RTCM3/ACK/parse-error) so the tests
-// don't depend on cISDataMappings being initialized -- only the ISB
-// path (DID lookups) needs that, and it's not what's under test here.
+/**
+ * @file test_message_stats.cpp
+ * @brief SN-8308: unit tests for MessageStats, the per-protocol message counting shared by EvalTool and cltool.
+ *
+ * Covers the counting and dt bookkeeping behind EvalTool's Log Summary and cltool's stream stats display. The tests call
+ * MessageStats::append() directly with non-ISB protocol types, so they do not depend on cISDataMappings being
+ * initialized; only the ISB path (DID lookups) needs that, and it is not what is under test here.
+ *
+ * @author Hephaestus Claudius-Maximus on 2026-07-20
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include <gtest/gtest.h>
 
@@ -107,4 +112,24 @@ TEST(MessageStats, ClearResetsAllBucketsAndHistory) {
     EXPECT_TRUE(ms.history.empty());
     EXPECT_FALSE(ms.update);
     EXPECT_FALSE(ms.historyPaused);
+}
+
+TEST(MessageStats, ClearResetsEveryProtocolBucket) {
+    // clear() previously reset only the ISB, NMEA, u-blox and RTCM3 maps, so Septentrio, NovAtel, ACK and parse-error
+    // counts carried over into the next capture.
+    MessageStats ms;
+    MessageStats::append("", ms.stats, _PTYPE_SEPTENTRIO_SBF, 4007, 30, 1000);
+    MessageStats::append("", ms.stats, _PTYPE_SEPTENTRIO_REPLY, 1, 30, 1000);
+    MessageStats::append("", ms.stats, _PTYPE_NOVATEL, 42, 30, 1000);
+    MessageStats::append("", ms.stats, _PTYPE_INERTIAL_SENSE_ACK, 0, 10, 1000);
+    MessageStats::append("", ms.stats, _PTYPE_PARSE_ERROR, 0, 10, 1000);
+    ASSERT_FALSE(ms.stats.novatel.empty());
+
+    ms.clear();
+
+    EXPECT_TRUE(ms.stats.sept_sbf.empty());
+    EXPECT_TRUE(ms.stats.sept_reply.empty());
+    EXPECT_TRUE(ms.stats.novatel.empty());
+    EXPECT_EQ(ms.stats.ack.count, 0);
+    EXPECT_EQ(ms.stats.parseError.count, 0);
 }

@@ -1,9 +1,13 @@
 /**
- * @file ISBFirmwareUpdater.cpp 
- * @brief ${BRIEF_DESC}
+ * @file ISBFirmwareUpdater.cpp
+ * @brief Firmware updater for IMX-5 devices through the ISB bootloader (ISbl).
+ *
+ * The updater resets a device running its application into ISbl, waits for the bootloader to enumerate, checks the
+ * image against the target's writable flash window, and transfers it. It is one of the target-specific updaters driven
+ * by ISFirmwareUpdater.
  *
  * @author Kyle Mallory on 5/29/24.
- * @copyright Copyright (c) 2024 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "ISBFirmwareUpdater.h"
@@ -730,17 +734,17 @@ bool ISBFirmwareUpdater::rebootToISB()
     } else if (device->devInfo.hdwRunState == HDW_STATE_APP) {
         // In case we are in program mode, try and send the commands to go into bootloader mode.
         //
-        // Mind the two return conventions, neither of which reads the way the call site suggests:
-        // SendNmea() returns a BYTE COUNT (negative on a port error), while SetSysCmd() returns 0 on
-        // success and -1 on failure. Each is tested against what it actually returns; the SYS_CMD is
-        // the fallback for an NMEA write the port would not take.
+        // SendNmea() and SetSysCmd() both return 0 on success and -1 on failure: SendNmea() returns the
+        // value of SendRaw(), which comManagerSendRaw() normalizes to that convention rather than a byte
+        // count. Both are tested against 0. The SYS_CMD is the fallback for an NMEA write the port would
+        // not take.
         //
         // A failed write is ambiguous rather than fatal: on USB-CDC the device can drop the port as it
         // reboots, so a write failing is one of the normal ways for this to have worked. Proceed either
         // way, but record which command the port accepted.
         bool nmeaSent = false, sysCmdSent = false;
         for (size_t loop = 0; loop < 3; loop++) {
-            nmeaSent = (device->SendNmea("STPB") > 0) && (device->SendNmea("BLEN") > 0);
+            nmeaSent = (device->SendNmea("STPB") == 0) && (device->SendNmea("BLEN") == 0);
             if (nmeaSent)
                 break;
 

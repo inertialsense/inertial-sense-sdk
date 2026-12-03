@@ -4,6 +4,7 @@
  *
  * D-02 / SN-7893. Pure SDK code — no Qt, no exceptions, no legacy `cDeviceLog*` / `cISLogger` headers (D-02 DoD #3).
  *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -420,6 +421,19 @@ ISExpected<ISLogReader> ISLogReader::openSegment(const fs::path& raw, const Open
     return construct(std::move(*src), raw, opts);
 }
 
+/**
+ * Finishes constructing a reader given an opened source.
+ *
+ * Called by openSegment(). Reads the `.idx` sidecar if present and trusts it when it is finalized, consistent with the
+ * segment, and free of poisoned timestamps and non-physical offsets; otherwise it rebuilds the index by scanning the
+ * segment. It then populates the in-memory record vector and the byDid_ map and derives the device id. A trusted sidecar
+ * that never declared timestamp validity has its per-record HAS_TIMESTAMP bits derived from the historical rule.
+ *
+ * @param rawSource Opened byte source for the `.raw` or `.dat` segment.
+ * @param rawPath   Path the segment was opened from; used for sidecar discovery and the filename-based device-id fallback.
+ * @param opts      Open options: whether to ignore the on-disk index and whether to persist a rebuilt one.
+ * @return A fully-initialized reader, or an `ISError` if the segment cannot be read.
+ */
 ISExpected<ISLogReader> ISLogReader::construct(std::unique_ptr<ISLogSource> rawSource,
                                                const fs::path& rawPath,
                                                const OpenOptions& opts) {
@@ -616,6 +630,16 @@ ISExpected<ISLogReader> ISLogReader::construct(std::unique_ptr<ISLogSource> rawS
                             }
 
                             if (rebuildReason == RebuildReason::None) {
+                                // A sidecar written before DECLARES_TS_VALIDITY existed has HAS_TIMESTAMP clear on
+                                // every record, which under the current convention means "no timestamp". Trusting
+                                // those flags as they are would make a writer that bakes from this reader declare
+                                // every timestamp null. Such a producer made no claim about validity, so the
+                                // historical rule applies instead: a non-zero timestamp is a timestamp.
+                                if ((hdr->flags & idx::IS_LOG_IDX_HDR_FLAG_DECLARES_TS_VALIDITY) == 0) {
+                                    for (auto& rec : recs) {
+                                        if (rec.timestamp != 0) rec.flags |= idx::IS_LOG_IDX_REC_FLAG_HAS_TIMESTAMP;
+                                    }
+                                }
                                 r.header_         = *hdr;
                                 r.hadOnDiskIndex_ = true;
                                 r.buildIndexFromIdx(recs);
