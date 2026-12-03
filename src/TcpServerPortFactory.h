@@ -3,8 +3,11 @@
  * @brief This is a TcpPortFactory which binds a socket listener to a specified server port, and creates new tcpPorts for each
  *  incoming connection request on that port.
  *
+ * It is the base of the TCP services that accept clients, such as Rtcm3CorrectionServer. Accepted connections are
+ * reported through processPendingConnections(), and the service decides whether to bind each one to a port.
+ *
  * @author Kyle Mallory on 10/17/25.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_SDK_TCP_SERVER_PORT_FACTORY_H
@@ -153,7 +156,6 @@ public:
      */
     bool releasePort(port_handle_t port) override;
 
-    /** Shuts down (SHUT_RDWR) and closes every currently-accepted client socket, without removing them from knownSockets. */
     void shutdownAllClients();
 
     /**

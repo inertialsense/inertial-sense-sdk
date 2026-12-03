@@ -6,6 +6,9 @@
  * empty message, and one too long to fit, instead of overflowing the buffer, and must not write anything when it does.
  *
  * Uses the SDK bridge test-port pair (test_serial_utils.h): ISDevice writes to TEST2, and the bytes land in TEST3.
+ *
+ * @author Tyler Sheffield on 2026-10-23
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 #include <gtest/gtest.h>
 #include <memory>
@@ -81,4 +84,12 @@ TEST_F(ISDeviceSendNmea, RejectsMessageTooLongWithoutWriting)
     EXPECT_EQ(device->SendNmea(std::string(SEND_NMEA_MAX_LEN + 1, 'A')), -1);
     EXPECT_EQ(device->SendNmea(std::string(4096, 'A')), -1);
     EXPECT_EQ(drain(peer), "");
+}
+
+TEST_F(ISDeviceSendNmea, ReturnsZeroOnSuccessNotByteCount) {
+    // ISBFirmwareUpdater tests SendNmea() against 0 to decide whether the reset-to-bootloader NMEA commands were
+    // accepted. SendNmea() returns SendRaw(), which comManagerSendRaw() normalizes to 0 on success and -1 on failure, so
+    // a successful write must return 0, not the number of bytes written.
+    EXPECT_EQ(device->SendNmea("STPB"), 0);
+    EXPECT_EQ(drain(peer), "$STPB*15\r\n");
 }

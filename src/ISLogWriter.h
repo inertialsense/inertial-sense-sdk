@@ -28,6 +28,7 @@
  * **Move-only.** Owning two write sessions to the same tempfiles
  * would corrupt them; copy ops are deleted, move ops are noexcept.
  *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -120,20 +121,7 @@ public:
     ISLogWriter(const ISLogWriter&)            = delete;
     ISLogWriter& operator=(const ISLogWriter&) = delete;
 
-    /**
-     * Move-construct. Transfers the tempfile handles + accumulated
-     * stats; the source is left in a "moved-from" state where every
-     * method returns `InvalidArgument`.
-     *
-     * @param other  Source writer; safe to destroy.
-     */
     ISLogWriter(ISLogWriter&&) noexcept;
-
-    /**
-     * Move-assign. If `*this` was an active session, its tempfiles
-     * are deleted (same semantics as the destructor on a non-finalized
-     * writer) before adopting `other`'s state.
-     */
     ISLogWriter& operator=(ISLogWriter&&) noexcept;
 
     /**

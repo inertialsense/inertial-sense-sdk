@@ -7,6 +7,9 @@
  * pipe records through ISLogWriter, then re-open the writer's output
  * and compare. Byte-for-byte equality of every record's payload is the
  * single most important property — the writer must never repacketize.
+ *
+ * @author Kyle Mallory on 2026-07-17
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
@@ -407,6 +410,81 @@ TEST_F(LogWriterTest, HeaderReflectsStats) {
     EXPECT_EQ(h.last_timestamp_ms,  writer.lastTimestamp());
     EXPECT_EQ(h.sync_point_count,   writer.syncPointCount());
     EXPECT_EQ(h.version, idx::IS_LOG_IDX_VERSION_V2);
+}
+
+// ---------------------------------------------------------------------------
+// A writer moved part-way through keeps its first timestamp. The move operations
+// did not transfer sawTimestamp_, so the first timestamped record appended after a
+// move replaced the first timestamp already recorded.
+// ---------------------------------------------------------------------------
+TEST_F(LogWriterTest, MovePreservesFirstTimestamp) {
+    fixture = buildFixture("move");
+    ASSERT_FALSE(fixture.rawFile.empty());
+
+    auto sourceR = ISLogReader::openSegment(fixture.rawFile);
+    ASSERT_TRUE(sourceR.has_value());
+    const ISLogReader& source = sourceR.value();
+
+    // Reference: the same records written without a move.
+    auto refR = ISLogWriter::create(fixture.directory / "ref.raw", source.deviceId());
+    ASSERT_TRUE(refR.has_value());
+    ISLogWriter ref = std::move(refR.value());
+    for (auto v : source.allRecords()) ASSERT_TRUE(ref.append(v).has_value());
+    ASSERT_TRUE(ref.finalize().has_value());
+
+    // Split after the first few timestamped records, so records with a timestamp follow each move.
+    std::size_t split = 0, timestamped = 0;
+    for (auto v : source.allRecords()) {
+        ++split;
+        if ((v.flags() & idx::IS_LOG_IDX_REC_FLAG_HAS_TIMESTAMP) != 0 && ++timestamped == 3) break;
+    }
+    ASSERT_EQ(timestamped, 3u) << "fixture has too few timestamped records";
+    ASSERT_LT(split, source.recordCount());
+
+    // Move construction.
+    {
+        auto aR = ISLogWriter::create(fixture.directory / "moved_ctor.raw", source.deviceId());
+        ASSERT_TRUE(aR.has_value());
+        ISLogWriter a = std::move(aR.value());
+        std::size_t i = 0;
+        for (auto v : source.allRecords()) {
+            if (i++ == split) break;
+            ASSERT_TRUE(a.append(v).has_value());
+        }
+        ISLogWriter b(std::move(a));
+        i = 0;
+        for (auto v : source.allRecords()) {
+            if (i++ < split) continue;
+            ASSERT_TRUE(b.append(v).has_value());
+        }
+        ASSERT_TRUE(b.finalize().has_value());
+        EXPECT_EQ(b.firstTimestamp(), ref.firstTimestamp());
+        EXPECT_EQ(b.lastTimestamp(), ref.lastTimestamp());
+    }
+
+    // Move assignment.
+    {
+        auto aR = ISLogWriter::create(fixture.directory / "moved_assign_src.raw", source.deviceId());
+        auto cR = ISLogWriter::create(fixture.directory / "moved_assign_dst.raw", source.deviceId());
+        ASSERT_TRUE(aR.has_value());
+        ASSERT_TRUE(cR.has_value());
+        ISLogWriter a = std::move(aR.value());
+        ISLogWriter c = std::move(cR.value());
+        std::size_t i = 0;
+        for (auto v : source.allRecords()) {
+            if (i++ == split) break;
+            ASSERT_TRUE(a.append(v).has_value());
+        }
+        c = std::move(a);
+        i = 0;
+        for (auto v : source.allRecords()) {
+            if (i++ < split) continue;
+            ASSERT_TRUE(c.append(v).has_value());
+        }
+        ASSERT_TRUE(c.finalize().has_value());
+        EXPECT_EQ(c.firstTimestamp(), ref.firstTimestamp());
+        EXPECT_EQ(c.lastTimestamp(), ref.lastTimestamp());
+    }
 }
 
 // ---------------------------------------------------------------------------
