@@ -1445,9 +1445,8 @@ typedef struct PACKED {
 
     uint8_t cnoUsed;  //!< Mean carrier to noise ratio of the satellites used in the position solution, in dBHz rounded to the nearest whole dBHz. 0 if satsUsed is 0.
 
-    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< Receiver model and firmware version as one NUL-terminated string, "<model> <version>", for example "ublox 1.00". The model is the IMX GNSS
-                                               //!< engine's name for the receiver family and the version is the first dotted number in the firmware text; either is left out if unknown.
-                                               //!< Truncated on the right if longer than 23 characters.
+    char rcvrInfo[GNSS_STATUS_RCVR_INFO_LEN];  //!< The receiver's software version text as DID_GNSSn_VERSION carries it (gnss_version_t.swVersion), NUL-terminated and truncated on the right to 23
+                                               //!< characters. Empty if the receiver has published no version.
 
     uint8_t reserved[1];  //!< Reserved, always 0. Pads the fixed part of the message to a multiple of 4 bytes (40 bytes) so that band can be left off.
 

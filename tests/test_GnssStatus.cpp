@@ -17,6 +17,7 @@
 #include <string>
 
 #include "ISDataMappings.h"
+#include "ISDisplay.h"
 #include "ISStatusDecode.h"
 #include "data_sets.h"
 
@@ -191,4 +192,36 @@ TEST(GnssStatusDecode, BothDidsRouteToTheTablesAndTheMappedFieldsRenderThem) {
         const data_info_t& status = map->at("status");
         EXPECT_NE(status.renderExtended(status, std::any((uint32_t)GNSS_RCVR_PHASE_FAULT), 0, 0).find("Phase: fault"), std::string::npos);
     }
+}
+
+TEST(GnssStatusDisplay, TheConsoleFormatNamesThePhaseTheStepTheFlagsAndTheBands) {
+    gnss_status_t st = {};
+    st.timeOfWeekMs = 345598000;
+    st.status = GNSS_RCVR_PHASE_RUNNING | GNSS_RCVR_STATUS_CORRECTIONS_ACCEPTED | GNSS_RCVR_STATUS_RX_OVERRUN;
+    st.initStep = (uint8_t)gnss::GnssStep::SetPortProtocols;
+    st.initCount = 3;
+    st.rxErrorCount = 7;
+    st.satsTracked = 37;
+    st.satsUsed = 29;
+    st.cnoUsed = 40;
+    snprintf(st.rcvrInfo, sizeof(st.rcvrInfo), "%s", "CORE 2.31 (abc)");
+    st.band[0][GNSS_BAND_L1] = {12, 42};
+    st.band[0][GNSS_BAND_L5] = {8, 39};
+    st.band[2][GNSS_BAND_E5B] = {5, 37};
+    p_data_hdr_t hdr = {};
+    hdr.id = DID_GNSS1_STATUS;
+
+    cInertialSenseDisplay display;
+    display.SetDisplayMode(cInertialSenseDisplay::DMODE_PRETTY);
+    const std::string pretty = display.DataToStringGnssStatus(st, hdr);
+    for (const char* expected : {"DID_GNSS1_STATUS", "Running", "SetPortProtocols", "Restarts: 3", "Corrections accepted", "Rx overrun", "CORE 2.31 (abc)", "37 tracked, 29 used", "GPS",
+                                 "L1  12 @ 42 dBHz", "L5   8 @ 39 dBHz", "Galileo", "E5B  5 @ 37 dBHz"})
+        EXPECT_NE(pretty.find(expected), std::string::npos) << expected << " is missing from:\n" << pretty;
+    EXPECT_EQ(pretty.find("BeiDou"), std::string::npos) << "a constellation with no tracked satellites is not listed";
+
+    display.SetDisplayMode(cInertialSenseDisplay::DMODE_SCROLL);
+    const std::string line = display.DataToStringGnssStatus(st, hdr);
+    EXPECT_EQ(line.find('\n'), std::string::npos) << "scrolling mode is one line";
+    EXPECT_NE(line.find("Running"), std::string::npos);
+    EXPECT_NE(line.find("37 tracked"), std::string::npos);
 }

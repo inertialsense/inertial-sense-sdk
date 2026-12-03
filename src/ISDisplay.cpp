@@ -15,6 +15,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <sstream>
 #include <iomanip>
 #include <math.h>
+#include <string.h>
 #include <algorithm>
 #include <cstdlib>
 
@@ -22,6 +23,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "ISConstants.h"
 #include "ISUtilities.h"
 #include "ISDisplay.h"
+#include "ISStatusDecode.h"
 #include "ISMagCalCoverage.h"
 #include "ISPose.h"
 #include "ISEarth.h"
@@ -922,6 +924,10 @@ std::string cInertialSenseDisplay::DataToString(const p_data_t* data)
         case DID_MAG_CAL_COVERAGE:  str = DataToStringMagCalCoverage(d.magCalCoverage, data->hdr);  break;
         case DID_GNSS1_VERSION:      // FALL THROUGH
         case DID_GNSS2_VERSION:      str = DataToStringGnssVersion(d.gnssVer, data->hdr);       break;
+        case DID_GNSS1_STATUS:  // FALL THROUGH
+        case DID_GNSS2_STATUS:
+            str = DataToStringGnssStatus(d.gnssStatus, data->hdr);
+            break;
         case DID_GNSS1_POS:          // FALL THROUGH
         case DID_GNSS2_POS:          // FALL THROUGH
         case DID_GNSS1_RTK_POS:      str = DataToStringGnssPos(d.gnssPos, data->hdr);           break;
@@ -1624,6 +1630,72 @@ std::string cInertialSenseDisplay::DataToStringMagCalCoverage(const mag_cal_cove
     }
     *ptr = 0;
     return buf;
+}
+
+/**
+ * Formats gnss_status_t (DID_GNSS1_STATUS, DID_GNSS2_STATUS) for the console.
+ *
+ * The phase, the antenna state and the flags that are set are named by the status decode table, and the init step by the
+ * GnssStep table. In scrolling mode the message is one line. Otherwise it is several: the receiver and its counters, the
+ * flags, the satellite summary, and one line for each constellation that has tracked satellites, giving the satellites and
+ * the mean carrier to noise ratio in each frequency band.
+ *
+ * @param st   the status message
+ * @param hdr  its header, which names the DID
+ * @return the text, ending in a newline unless in scrolling mode
+ */
+std::string cInertialSenseDisplay::DataToStringGnssStatus(const gnss_status_t& st, const p_data_hdr_t& hdr) {
+    char buf[BUF_SIZE];
+    char* ptr = buf;
+    char* ptrEnd = buf + BUF_SIZE;
+    ptr += SNPRINTF_ID_NAME(hdr.id);
+
+    std::string phase = "?", antenna = "?", flags, step = "?";
+    if (const status_field_decode_t* dec = GetStatusDecodeByField("gnssRcvrStatus")) {
+        for (const status_subfield_t& sf : dec->subfields) {
+            const uint32_t value = (st.status & sf.mask) >> sf.shift;
+            if (sf.kind == eStatusSubfieldKind::Enum) {
+                for (const status_value_label_t& label : sf.values) {
+                    if (label.value != value) continue;
+                    (sf.name == "Phase" ? phase : antenna) = label.label;
+                }
+            } else if (st.status & sf.mask) {
+                flags += (flags.empty() ? "" : ", ") + sf.name;
+            }
+        }
+    }
+    if (const status_field_decode_t* dec = GetStatusDecodeByField("gnssInitStep")) {
+        const std::vector<status_value_label_t>& names = dec->subfields[0].values;
+        if (st.initStep < names.size()) step = names[st.initStep].label;
+    }
+    if (flags.empty()) flags = "none";
+    const int infoLen = (int)strnlen(st.rcvrInfo, sizeof(st.rcvrInfo));
+
+    if (m_displayMode == DMODE_SCROLL) {
+        ptr += SNPRINTF(ptr, ptrEnd - ptr, " %dms %s, step %s, %d restarts, %d tracked, %d used, %d dBHz, %d errors, [%s] %.*s", st.timeOfWeekMs, phase.c_str(), step.c_str(), st.initCount,
+                        st.satsTracked, st.satsUsed, st.cnoUsed, st.rxErrorCount, flags.c_str(), infoLen, st.rcvrInfo);
+        return std::string(buf);
+    }
+
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, " %dms  %s  0x%08x\n", st.timeOfWeekMs, phase.c_str(), st.status);
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tReceiver: %.*s   Frame errors: %d\n", infoLen, st.rcvrInfo, st.rxErrorCount);
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tInit step: %s   Restarts: %d   Antenna: %s\n", step.c_str(), st.initCount, antenna.c_str());
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tFlags: %s\n", flags.c_str());
+    ptr += SNPRINTF(ptr, ptrEnd - ptr, "\tSatellites: %d tracked, %d used, mean C/N0 of those used %d dBHz\n", st.satsTracked, st.satsUsed, st.cnoUsed);
+
+    static const char* const constellations[GNSS_STATUS_NUM_CONST] = {"GPS", "SBAS", "Galileo", "BeiDou", "QZSS", "GLONASS", "NavIC"};
+    static const char* const bands[GNSS_BAND_COUNT] = {"L1", "L2", "L5", "E5B"};
+    for (int c = 0; c < GNSS_STATUS_NUM_CONST; c++) {
+        std::string line;
+        for (int b = 0; b < GNSS_BAND_COUNT; b++) {
+            if (st.band[c][b].count == 0) continue;
+            char cell[40];
+            SNPRINTF(cell, sizeof(cell), "  %-3s %2d @ %2d dBHz", bands[b], st.band[c][b].count, st.band[c][b].cno);
+            line += cell;
+        }
+        if (!line.empty()) ptr += SNPRINTF(ptr, ptrEnd - ptr, "\t  %-8s%s\n", constellations[c], line.c_str());
+    }
+    return std::string(buf);
 }
 
 std::string cInertialSenseDisplay::DataToStringGnssVersion(const gnss_version_t &ver, const p_data_hdr_t& hdr)
