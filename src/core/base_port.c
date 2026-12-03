@@ -1,9 +1,14 @@
 /**
- * @file base_port.c 
- * @brief ${BRIEF_DESC}
+ * @file base_port.c
+ * @brief Port-type-independent helpers built on the base port interface: open with retry, and blocking reads with a timeout.
+ *
+ * These functions work on any port_handle_t through the function table in base_port.h, so serial, TCP and test ports
+ * share one implementation of the blocking operations. Every timeout is measured as elapsed time on the monotonic
+ * uptime clock, current_uptimeMs(). A wall-clock source is not used because it can jump: on Windows current_timeMs()
+ * restarts every week, which would end a wait at once or extend it until the clock caught up again.
  *
  * @author Kyle Mallory on 5/9/25.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "core/types.h"
@@ -24,7 +29,7 @@ int portOpenRetry(port_handle_t port, unsigned int timeoutMs, unsigned int retry
     if (!portIsValid(port)) return PORT_ERROR__INVALID;
 
     int lastResult = PORT_ERROR__NONE;
-    uint32_t timeout = current_timeMs() + timeoutMs;
+    const uint32_t startMs = current_uptimeMs();
     do {
         if (portIsOpened(port)) return PORT_ERROR__NONE;
 
@@ -38,7 +43,7 @@ int portOpenRetry(port_handle_t port, unsigned int timeoutMs, unsigned int retry
             log_more_debug(IS_LOG_PORT, "portOpenRetry(): portOpen() failed with error: %d (%d)", lastResult, portError(port));
 
         SLEEP_MS(retryDelayMs);
-    } while (current_timeMs() < timeout);
+    } while ((current_uptimeMs() - startMs) < timeoutMs);
     // Final check: the last portOpen() above may have completed the handshake just before we timed out.
     if (portIsOpened(port))
         return PORT_ERROR__NONE;
@@ -52,11 +57,14 @@ int portOpenRetry(port_handle_t port, unsigned int timeoutMs, unsigned int retry
 }
 
 /**
- * General purpose blocking "read n bytes" with a timeout in the event that n bytes aren't received within the alotted timeout
- * @param port
- * @param buffer
- * @param readCount
- * @param timeoutMs
+ * General purpose blocking "read n bytes" with a timeout in the event that n bytes aren't received within the allotted timeout.
+ *
+ * Used as portReadTimeout() for any port that does not implement its own (base_port.h).
+ *
+ * @param port      the port to read from
+ * @param buffer    the buffer to read bytes into, at least readCount bytes long
+ * @param readCount the number of bytes to read
+ * @param timeoutMs the maximum time in milliseconds to wait for readCount bytes to be available
  * @return number of bytes read. If the number of bytes read is less than the readCount value, it should be assumed that a timeout occurred
  */
 int portReadTimeout_internal(port_handle_t port, uint8_t* buffer, unsigned int readCount, unsigned int timeoutMs)
@@ -64,14 +72,11 @@ int portReadTimeout_internal(port_handle_t port, uint8_t* buffer, unsigned int r
     if (!portIsValid(port) || (buffer == 0) || (readCount <= 0))
         return 0;
 
-    uint32_t timeout = current_timeMs() + timeoutMs;
+    const uint32_t startMs = current_uptimeMs();
     uint16_t bytesPending = portAvailable(port);
-    // `current_timeMs() < timeout`, not `>`. The comparison was inverted, so the condition was false on
-    // entry (timeout is in the future) and the loop never ran even once: this function returned whatever
-    // bytes happened to be pending already and never waited for the rest, despite being the SDK's
-    // "blocking read n bytes with a timeout" primitive -- including as the fallback portReadTimeout() for
-    // any port that does not implement its own (base_port.h).
-    while ((bytesPending < readCount) && (current_timeMs() < timeout)) {
+    // The loop runs while the elapsed time is below the timeout. An earlier version compared against a deadline with
+    // the comparison inverted, so the loop never ran and the function returned only the bytes already pending.
+    while ((bytesPending < readCount) && ((current_uptimeMs() - startMs) < timeoutMs)) {
         SLEEP_MS(timeoutMs / 4);
         bytesPending = portAvailable(port);
     }
@@ -98,8 +103,8 @@ int portWaitForTimeout(port_handle_t port, const unsigned char* waitFor, unsigne
     uint8_t* bPtr = buf;
     int bytesWaiting = 0;
 
-    uint32_t timeout = current_timeMs() + timeoutMs;
-    while (current_timeMs() < timeout) {
+    const uint32_t startMs = current_uptimeMs();
+    while ((current_uptimeMs() - startMs) < timeoutMs) {
         bytesWaiting = portAvailable(port);
         if (bytesWaiting > 0) {
             // append the read bytes into our working buffer, but don't be greedy about it (only take what we need)
@@ -172,7 +177,7 @@ int portReadLineTimeout(port_handle_t port, unsigned char* buffer, unsigned int 
     int prevCR = 0;
     unsigned int bufferIndex = 0;
     unsigned char c;
-    uint32_t startMs = current_timeMs();
+    const uint32_t startMs = current_uptimeMs();
     do {
         if (portAvailable(port) == 0) {
             SLEEP_US(10);
@@ -190,7 +195,7 @@ int portReadLineTimeout(port_handle_t port, unsigned char* buffer, unsigned int 
             }
             prevCR = (c == '\r');
         }
-    } while ((current_timeMs() - startMs) < timeoutMs);
+    } while ((current_uptimeMs() - startMs) < timeoutMs);
     return -1;
 }
 

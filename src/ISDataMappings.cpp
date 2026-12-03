@@ -19,6 +19,18 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file ISDataMappings.cpp
+ * @brief Builds the field-level description of every DID (name, offset, size, type, units, description) and implements the lookups and string conversions on top of it.
+ *
+ * Each Populate function maps one DID's structure from data_sets.h into the table that cISDataMappings serves, so a host can name a field, read it from a
+ * raw buffer, and turn it into text (or back) without knowing the structure at compile time. A new DID needs its name in the name table, a Populate
+ * function, a call to it from the cISDataMappings constructor, and its default output period.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <map>
 #include <vector>
 #include <set>
@@ -599,10 +611,52 @@ std::string renderGnssStatus2(const data_info_t& info, std::any value, int array
     }
 }
 
+/**
+ * @brief a custom data renderer for gnss_status_t.status (lifecycle phase, antenna state and receiver fault flags)
+ * @param info   the field being rendered; must be the 32-bit "status" of DID_GNSS1_STATUS or DID_GNSS2_STATUS
+ * @param value  the field's raw value
+ * @param arrayIdx  unused
+ * @param flags     unused
+ * @return the decoded flags, one line each, or an empty string if @p info is not that field
+ */
+std::string renderGnssRcvrStatus(const data_info_t& info, std::any value, int arrayIdx, int flags) {
+    (void)arrayIdx;
+    (void)flags;
+    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status")) return "";
+    try {
+        uint32_t status = std::any_cast<uint32_t>(value);
+        const status_field_decode_t* dec = GetStatusDecodeByField("gnssRcvrStatus");
+        return dec ? RenderStatusFromDecode(*dec, status) : std::string();
+    } catch (std::bad_any_cast& e) {
+        (void)e;
+        return "";
+    }
+}
+
+/**
+ * @brief a custom data renderer for gnss_status_t.initStep, which names the gnss::GnssStep it carries
+ * @param info   the field being rendered; must be the 8-bit "initStep" of DID_GNSS1_STATUS or DID_GNSS2_STATUS
+ * @param value  the field's raw value
+ * @param arrayIdx  unused
+ * @param flags     unused
+ * @return the step's name, or an empty string if @p info is not that field or the value is not a step
+ */
+std::string renderGnssInitStep(const data_info_t& info, std::any value, int arrayIdx, int flags) {
+    (void)arrayIdx;
+    (void)flags;
+    if ((info.type != DATA_TYPE_UINT8) || (info.size != 1) || (info.name != "initStep")) return "";
+    try {
+        uint8_t step = std::any_cast<uint8_t>(value);
+        const status_field_decode_t* dec = GetStatusDecodeByField("gnssInitStep");
+        return dec ? RenderStatusFromDecode(*dec, step) : std::string();
+    } catch (std::bad_any_cast& e) {
+        (void)e;
+        return "";
+    }
+}
 
 std::string renderGpxStatus_status(const data_info_t& info, std::any value, int arrayIdx, int flags) {
-    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status"))
-        return "";
+    if ((info.type != DATA_TYPE_UINT32) || (info.size != 4) || (info.name != "status")) return "";
 
     // SN-7919 (D-53): delegates to the GPX status decode table (key "gpxStatus").
     try {
@@ -1607,6 +1661,38 @@ static void PopulateMapGnssVersion(data_set_t data_set[DID_COUNT], uint32_t did)
     mapper.AddMember("swVersion", &gnss_version_t::swVersion, DATA_TYPE_STRING, "", "Software version");
     mapper.AddMember("hwVersion", &gnss_version_t::hwVersion, DATA_TYPE_STRING, "", "Hardware version");
     mapper.AddArray("extension", &gnss_version_t::extension, DATA_TYPE_STRING, GNSS_VER_NUM_EXTENSIONS, {""}, {"Extension 30 bytes array description."});
+}
+
+/**
+ * Maps DID_GNSS1_STATUS and DID_GNSS2_STATUS (gnss_status_t).
+ *
+ * The per-constellation, per-band table is exposed as one binary region (see gnss_status_t::band) rather than as
+ * individual fields.
+ *
+ * @param data_set  The data set table to register the mapping in.
+ * @param did       The DID to map, DID_GNSS1_STATUS or DID_GNSS2_STATUS.
+ */
+static void PopulateMapGnssStatus(data_set_t data_set[DID_COUNT], uint32_t did) {
+    DataMapper<gnss_status_t> mapper(data_set, did);
+    mapper.AddMember("timeOfWeekMs", &gnss_status_t::timeOfWeekMs, DATA_TYPE_UINT32, "ms", "Time of week since Sunday morning, GMT. Local time when the receiver's time is not valid.",
+                     DATA_FLAGS_READ_ONLY);
+    mapper
+        .AddMember("status", &gnss_status_t::status, DATA_TYPE_UINT32, "", "Receiver status flags (eGnssRcvrStatus): lifecycle phase, antenna state and fault bits",
+                   DATA_FLAGS_READ_ONLY | DATA_FLAGS_DISPLAY_HEX)
+        .renderExtended = renderGnssRcvrStatus;
+    mapper
+        .AddMember("initStep", &gnss_status_t::initStep, DATA_TYPE_UINT8, "",
+                   "Init step (gnss::GnssStep): the step being run, the step that failed while faulted, or the step that warned while degraded", DATA_FLAGS_READ_ONLY)
+        .renderExtended = renderGnssInitStep;
+    mapper.AddMember("faultReason", &gnss_status_t::faultReason, DATA_TYPE_UINT8, "", "Opaque diagnostic code for why the init step failed; meaningful to Inertial Sense only; 0 = none", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("initCount", &gnss_status_t::initCount, DATA_TYPE_UINT8, "", "Times init has started over since boot; 0 = never restarted, wraps 255 to 1", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("rxErrorCount", &gnss_status_t::rxErrorCount, DATA_TYPE_UINT16, "", "Frames from the receiver that failed checksum or parsing since boot", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("satsTracked", &gnss_status_t::satsTracked, DATA_TYPE_UINT8, "", "Satellites tracked: non-zero C/N0 and a known elevation", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("satsUsed", &gnss_status_t::satsUsed, DATA_TYPE_UINT8, "", "Satellites used in the position solution", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("cnoUsed", &gnss_status_t::cnoUsed, DATA_TYPE_UINT8, "dBHz", "Mean C/N0 of the satellites used in the solution", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember("rcvrInfo", &gnss_status_t::rcvrInfo, DATA_TYPE_STRING, "", "Receiver type and firmware version", DATA_FLAGS_READ_ONLY);
+    mapper.AddMember2("band", offsetof(gnss_status_t, band), DATA_TYPE_BINARY, "", "Tracked satellite count and mean C/N0 per constellation and band, [constellation][band] pairs of count, cno",
+                      DATA_FLAGS_READ_ONLY, 1.0, (uint32_t)sizeof(gnss_status_t::band));
 }
 
 static void PopulateMapGnssTimepulse(data_set_t data_set[DID_COUNT], uint32_t did)
@@ -2934,8 +3020,8 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "UNUSED_114",                       // 114
     "UNUSED_115",                       // 115
     "UNUSED_116",                       // 116
-    "UNUSED_117",                       // 117
-    "UNUSED_118",                       // 118
+    "DID_GNSS1_STATUS",                 // 117
+    "DID_GNSS2_STATUS",                 // 118
     "DID_EVENT",                        // 119
     "DID_GPX_DEV_INFO",                 // 120
     "DID_GPX_FLASH_CFG",                // 121
@@ -3029,6 +3115,8 @@ cISDataMappings::cISDataMappings()
 
     PopulateMapGnssVersion(m_data_set, DID_GNSS1_VERSION);
     PopulateMapGnssVersion(m_data_set, DID_GNSS2_VERSION);
+    PopulateMapGnssStatus(m_data_set, DID_GNSS1_STATUS);
+    PopulateMapGnssStatus(m_data_set, DID_GNSS2_STATUS);
     PopulateMapGnssTimepulse(m_data_set, DID_GNSS1_TIMESYNC);
     PopulateMapGnssTimepulse(m_data_set, DID_GNSS2_TIMESYNC);
 
@@ -3251,6 +3339,8 @@ uint32_t cISDataMappings::DefaultPeriodMultiple(uint32_t did)
     case DID_DEV_INFO:
     case DID_GNSS1_VERSION:
     case DID_GNSS2_VERSION:
+    case DID_GNSS1_STATUS:
+    case DID_GNSS2_STATUS:
     case DID_GNSS1_TIMESYNC:
     case DID_GNSS2_TIMESYNC:
     case DID_SYS_SENSORS:

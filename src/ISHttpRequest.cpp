@@ -2,8 +2,12 @@
  * @file ISHttpRequest.cpp
  * @brief Lightweight HTTP client using tcpPort infrastructure
  *
+ * Builds HTTP/1.1 requests and parses the responses over a TCP port from TcpPortFactory, so the SDK can reach REST
+ * services such as the manufacturing and calibration databases without an external HTTP library. All timeouts are
+ * measured on the monotonic uptime clock.
+ *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "ISHttpRequest.h"
@@ -37,6 +41,17 @@ std::string ISHttpRequest::buildRequest(const std::string& method, const std::st
     return req;
 }
 
+/**
+ * Reads and parses an HTTP status line, headers, and body from an already-connected port.
+ *
+ * Called by sendRequest() once the request has been written. The body is read with chunked transfer encoding, up to
+ * Content-Length, or until the connection closes, as the headers indicate. Each wait is measured on the monotonic
+ * uptime clock.
+ *
+ * @param port      Connected TCP port to read from.
+ * @param timeoutMs Longest time, in milliseconds, to wait in each read.
+ * @return The parsed response; its statusCode is -1 if no valid status line arrived.
+ */
 ISHttpRequest::Response ISHttpRequest::parseResponse(port_handle_t port, int timeoutMs)
 {
     Response resp;
@@ -149,8 +164,8 @@ ISHttpRequest::Response ISHttpRequest::parseResponse(port_handle_t port, int tim
             {
                 int toRead = std::min(remaining, (int)sizeof(lineBuf));
                 int totalRead = 0;
-                uint32_t startMs = current_timeMs();
-                while (totalRead < toRead && (current_timeMs() - startMs) < (uint32_t)timeoutMs)
+                uint32_t startMs = current_uptimeMs();
+                while (totalRead < toRead && (current_uptimeMs() - startMs) < (uint32_t)timeoutMs)
                 {
                     int n = portRead(port, lineBuf + totalRead, toRead - totalRead);
                     if (n > 0)
@@ -175,8 +190,8 @@ ISHttpRequest::Response ISHttpRequest::parseResponse(port_handle_t port, int tim
         {
             int toRead = std::min(remaining, (int)sizeof(lineBuf));
             int totalRead = 0;
-            uint32_t startMs = current_timeMs();
-            while (totalRead < toRead && (current_timeMs() - startMs) < (uint32_t)timeoutMs)
+            uint32_t startMs = current_uptimeMs();
+            while (totalRead < toRead && (current_uptimeMs() - startMs) < (uint32_t)timeoutMs)
             {
                 int n = portRead(port, lineBuf + totalRead, toRead - totalRead);
                 if (n > 0)
@@ -193,14 +208,14 @@ ISHttpRequest::Response ISHttpRequest::parseResponse(port_handle_t port, int tim
     else
     {
         // Read until connection closes (Connection: close)
-        uint32_t startMs = current_timeMs();
-        while ((current_timeMs() - startMs) < (uint32_t)timeoutMs)
+        uint32_t startMs = current_uptimeMs();
+        while ((current_uptimeMs() - startMs) < (uint32_t)timeoutMs)
         {
             int n = portRead(port, lineBuf, sizeof(lineBuf));
             if (n > 0)
             {
                 resp.body.append(reinterpret_cast<char*>(lineBuf), n);
-                startMs = current_timeMs();  // Reset timeout on data received
+                startMs = current_uptimeMs();  // Reset timeout on data received
             }
             else if (n < 0)
             {
@@ -216,6 +231,20 @@ ISHttpRequest::Response ISHttpRequest::parseResponse(port_handle_t port, int tim
     return resp;
 }
 
+/**
+ * Parses a URL, opens a TCP connection, sends the request, and returns the parsed response.
+ *
+ * The connection wait, the send loop and the response read each use @p timeoutMs, measured on the monotonic uptime
+ * clock. A wall-clock source is not used because it can jump: on Windows current_timeMs() restarts every week, which
+ * would end a healthy transfer at once.
+ *
+ * @param url         Request URL, "http://host[:port]/path".
+ * @param method      HTTP method, such as "GET" or "POST".
+ * @param contentType Content-Type of @p body; omitted from the request when empty.
+ * @param body        Request body; may be empty.
+ * @param timeoutMs   Longest time, in milliseconds, to wait without progress in any phase.
+ * @return The parsed response; its statusCode is -1 if the connection, send or read failed.
+ */
 ISHttpRequest::Response ISHttpRequest::sendRequest(const std::string& url, const std::string& method,
                                                     const std::string& contentType, const std::string& body, int timeoutMs)
 {
@@ -251,8 +280,8 @@ ISHttpRequest::Response ISHttpRequest::sendRequest(const std::string& url, const
     // opened flag. This is a synchronous client, so we must poll portOpen() until the
     // port actually reports opened (EISCONN) before writing -- otherwise the write
     // below lands on a socket still mid-handshake and fails with EAGAIN.
-    uint32_t connectStartMs = current_timeMs();
-    while (!portIsOpened(tcpPort) && (current_timeMs() - connectStartMs) < (uint32_t)timeoutMs)
+    uint32_t connectStartMs = current_uptimeMs();
+    while (!portIsOpened(tcpPort) && (current_uptimeMs() - connectStartMs) < (uint32_t)timeoutMs)
     {
         if (portOpen(tcpPort) != PORT_ERROR__NONE)
             break;  // hard connect failure
@@ -274,7 +303,7 @@ ISHttpRequest::Response ISHttpRequest::sendRequest(const std::string& url, const
     // data is accepted, so a large upload over a slow link succeeds as long as it keeps making progress.
     std::string request = buildRequest(method, host, path, contentType, body);
     size_t totalSent = 0;
-    uint32_t lastProgressMs = current_timeMs();
+    uint32_t lastProgressMs = current_uptimeMs();
     bool sendFailed = false;
     while (totalSent < request.length())
     {
@@ -287,11 +316,11 @@ ISHttpRequest::Response ISHttpRequest::sendRequest(const std::string& url, const
         if (n > 0)
         {
             totalSent += (size_t)n;
-            lastProgressMs = current_timeMs();
+            lastProgressMs = current_uptimeMs();
             continue;
         }
         // Nothing accepted (send buffer full): wait for the peer to drain it, up to timeoutMs without progress
-        if ((current_timeMs() - lastProgressMs) >= (uint32_t)timeoutMs)
+        if ((current_uptimeMs() - lastProgressMs) >= (uint32_t)timeoutMs)
         {
             sendFailed = true;
             break;
