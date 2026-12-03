@@ -2,12 +2,19 @@
  * @file test_TcpServerLifecycle.cpp
  * @brief Client lifecycle of the RTCM3 correction server (TcpServerPortFactory + CorrectionService): dropped clients are released,
  *        maxConnections is enforced, destroying a server with clients is clean, and failed clients don't exhaust descriptors.
+ *
+ * The tests run a real server on a loopback port and connect real client sockets, so descriptor ownership is checked
+ * against the operating system rather than against the factory's own bookkeeping.
+ *
+ * @author Hephaestus Claudius-Maximus on 2026-11-12
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
 
 #if !defined(_WIN32)
 
+#include <fcntl.h>
 #include <sys/resource.h>
 
 #include <algorithm>
@@ -164,6 +171,26 @@ TEST(TcpServerLifecycle, DestructorClosesAllClients)
         ASSERT_EQ(server.known(), 3);
     }
     for (int fd : clients) EXPECT_TRUE(tcp_test::peerSeesEof(fd)) << "a client connection survived the server";
+    closeAll(clients);
+}
+
+TEST(TcpServerLifecycle, UnboundSocketIsClosedOnlyOnce) {
+    // shutdown() closes, through shutdownAllClients(), a socket that was accepted but never bound to a port. Its entry used to stay in
+    // knownSockets, so the destructor closed the same descriptor number again. If that number had been reused in the
+    // meantime, the second close shut an unrelated descriptor, which this test reproduces with /dev/null.
+    std::vector<int> clients;
+    int reused = -1;
+    {
+        TestServer server;
+        clients = connectClients(server, 1, false);
+        ASSERT_EQ(server.known(), 1);
+        server.shutdown();  // closes the unbound socket through shutdownAllClients()
+        EXPECT_EQ(server.known(), 0) << "an unbound socket's entry outlived its close";
+        reused = open("/dev/null", O_RDONLY);  // takes the lowest free descriptor, normally the one just closed
+        ASSERT_GE(reused, 0);
+    }
+    EXPECT_NE(fcntl(reused, F_GETFD), -1) << "the server's destructor closed a descriptor it no longer owned";
+    close(reused);
     closeAll(clients);
 }
 

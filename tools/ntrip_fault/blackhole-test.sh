@@ -58,7 +58,9 @@ RESTORE_AT=90
 DURATION=150
 
 SAVED_RETRIES2=$(cat /proc/sys/net/ipv4/tcp_retries2)
-RULE=(OUTPUT -p tcp -d "$ADDRESS" --dport "$PORT" -j DROP)
+# The comment makes the rule unique to this run, so cleanup removes only the rule this script added and never an
+# identical rule that was already present.
+RULE=(OUTPUT -p tcp -d "$ADDRESS" --dport "$PORT" -m comment --comment "is-sdk-ntrip-fault-$$" -j DROP)
 
 cleanup() {
     while iptables -C "${RULE[@]}" 2>/dev/null; do iptables -D "${RULE[@]}"; done

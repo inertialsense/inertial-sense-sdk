@@ -1,12 +1,15 @@
 /**
- * @file TcpServerPortFactory.cpp 
+ * @file TcpServerPortFactory.cpp
  * @brief This is a PortFactory which binds a socket listener to a specified server port, and creates new tcpPorts for each
  *  incoming connection request on that port. This class ideally is a base class for specific services which listen on specific
  *  ports. For example, a Rtcm3ServicePortFactory might extend TcpServerPortFactory to handle incoming connections and bind
  *  the requesting client to the source device.
  *
+ * The factory tracks every accepted connection in knownSockets until it is released, whether or not it was bound to a
+ * port, so that shutdown and destruction close each descriptor exactly once.
+ *
  * @author Kyle Mallory on 10/17/25.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "TcpServerPortFactory.h"
@@ -237,17 +240,28 @@ void TcpServerPortFactory::stopListening() {
     }
 }
 
+/**
+ * Shuts down (SHUT_RDWR) and closes every currently-accepted client socket.
+ *
+ * A socket bound to a port is closed through portClose() and its entry is kept, so the destructor can still release
+ * that port. A socket never bound to a port is closed here directly, and its entry is removed: otherwise a later call,
+ * or the destructor, would close the same descriptor again, and by then the descriptor number may belong to an
+ * unrelated file or socket. Calling this more than once is therefore safe.
+ */
 void TcpServerPortFactory::shutdownAllClients() {
-    for (const auto& ks : knownSockets) {
+    for (auto it = knownSockets.begin(); it != knownSockets.end();) {
 #ifdef PLATFORM_IS_WINDOWS
-        shutdown(ks.socket, SD_BOTH);
+        shutdown(it->socket, SD_BOTH);
 #else
-        shutdown(ks.socket, SHUT_RDWR);
+        shutdown(it->socket, SHUT_RDWR);
 #endif
-        if (ks.port)
-            portClose(ks.port);
-        else
-            closeSocket(ks.socket);     // never bound to a port, so portClose() has nothing to act on
+        if (it->port) {
+            portClose(it->port);
+            ++it;
+        } else {
+            closeSocket(it->socket);  // never bound to a port, so portClose() has nothing to act on
+            it = knownSockets.erase(it);
+        }
     }
 }
 
