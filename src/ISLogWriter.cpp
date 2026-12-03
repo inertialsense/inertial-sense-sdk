@@ -2,6 +2,11 @@
  * @file ISLogWriter.cpp
  * @brief Implementation of the narrow-scope SDK 3.0 writer.
  *
+ * ISLogWriter writes a `.raw` segment and its `.idx` sidecar from record views, typically those of an ISLogReader, so
+ * a filtered or trimmed copy of a log can be produced without repacketizing any record. The header totals are
+ * accumulated while records are appended and written at finalize().
+ *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -155,6 +160,15 @@ ISLogWriter::~ISLogWriter() {
     }
 }
 
+/**
+ * Move-constructs a writer, transferring its tempfile handles and every accumulated statistic.
+ *
+ * The accumulated state includes sawTimestamp_ and sawLogTimeOffset_: without them, the first timestamped record
+ * appended after the move would replace the first timestamp already recorded, and the final header would omit
+ * HAS_LOG_TIME_OFFSET. The source is left in a moved-from state in which every method returns `InvalidArgument`.
+ *
+ * @param other Source writer; safe to destroy.
+ */
 ISLogWriter::ISLogWriter(ISLogWriter&& other) noexcept
     : rawOutPath_(std::move(other.rawOutPath_)),
       idxOutPath_(std::move(other.idxOutPath_)),
@@ -170,12 +184,23 @@ ISLogWriter::ISLogWriter(ISLogWriter&& other) noexcept
       lastTimestamp_(other.lastTimestamp_),
       syncPointCount_(other.syncPointCount_),
       rawOffset_(other.rawOffset_),
+      sawLogTimeOffset_(other.sawLogTimeOffset_),
+      sawTimestamp_(other.sawTimestamp_),
       initialized_(other.initialized_),
       finalized_(other.finalized_) {
     other.initialized_ = false;
     other.finalized_   = false;
 }
 
+/**
+ * Move-assigns a writer, transferring its tempfile handles and every accumulated statistic.
+ *
+ * If this writer was an active, non-finalized session, its tempfiles are deleted first, as the destructor does. The
+ * accumulated state is transferred in full, as in the move constructor.
+ *
+ * @param other Source writer; left in a moved-from state and safe to destroy.
+ * @return This writer.
+ */
 ISLogWriter& ISLogWriter::operator=(ISLogWriter&& other) noexcept {
     if (this != &other) {
         if (initialized_ && !finalized_) {
@@ -195,6 +220,8 @@ ISLogWriter& ISLogWriter::operator=(ISLogWriter&& other) noexcept {
         lastTimestamp_  = other.lastTimestamp_;
         syncPointCount_ = other.syncPointCount_;
         rawOffset_      = other.rawOffset_;
+        sawLogTimeOffset_ = other.sawLogTimeOffset_;
+        sawTimestamp_ = other.sawTimestamp_;
         initialized_    = other.initialized_;
         finalized_      = other.finalized_;
         other.initialized_ = false;

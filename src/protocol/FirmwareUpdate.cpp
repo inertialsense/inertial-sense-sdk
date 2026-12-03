@@ -299,6 +299,8 @@ namespace fwUpdate {
                 break;
             case TARGET_SEPTENTRIO:
                 return "SEPTENTRIO";
+            case TARGET_NOVATEL:
+                return "NOVATEL";
             default: return "[UNKNOWN]";
         }
     }

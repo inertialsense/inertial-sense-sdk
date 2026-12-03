@@ -1160,11 +1160,12 @@ void ISFirmwareUpdater::cmd_SetTarget(ISFwUpdaterCmd& cmd) {
         else if (targetName == "GNSS1") setTarget(fwUpdate::TARGET_SONY_CXD5610__1);        // TODO: Remove this 06/30/2027 - obsoleted by CXD1
         else if (targetName == "GNSS2") setTarget(fwUpdate::TARGET_SONY_CXD5610__2);        // TODO: Remove this 06/30/2027 - obsoleted by CXD2
         else if (targetName == "SEPT") setTarget(fwUpdate::TARGET_SEPTENTRIO);
+        else if (targetName == "NOVATEL") setTarget(fwUpdate::TARGET_NOVATEL);
         else if (targetName == "UBX1") setTarget(fwUpdate::TARGET_UBLOX__1);
         else if (targetName == "UBX2") setTarget(fwUpdate::TARGET_UBLOX__2);
         else if (targetName == "UBX") setTarget(fwUpdate::TARGET_UBLOX__1);      // bare name addresses the first receiver
         else {
-            handleCommandError(cmd, -1, "Invalid Target specified: %s  (Valid targets are: IMX5, IMX6, GPX1, CXD1, CXD2, SEPT, UBX1, UBX2, UBX)", targetName.c_str());
+            handleCommandError(cmd, -1, "Invalid Target specified: %s  (Valid targets are: IMX5, IMX6, GPX1, CXD1, CXD2, SEPT, NOVATEL, UBX1, UBX2, UBX)", targetName.c_str());
             cmd.status = ISFwUpdaterCmd::CMD_ERROR;
             return;
         }
