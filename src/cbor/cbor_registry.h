@@ -255,6 +255,7 @@ typedef enum
     CBOR_RMC_PRESET_ALLAN_VARIANCE_IMUS = 9,
     CBOR_RMC_PRESET_GNSS = 10,
     CBOR_RMC_PRESET_GPX_PPD = 11,
+    CBOR_RMC_PRESET_IMX_LOW_BANDWIDTH = 12,
 } eCborRmcPreset;
 
 /** Registry enum `nmea_speed_filter` */
