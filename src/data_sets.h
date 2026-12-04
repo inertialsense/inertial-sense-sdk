@@ -1964,8 +1964,7 @@ typedef struct PACKED
                                             | RMC_BITS_EXT_AIDING_DIR_SPEED \
                                             | RMC_BITS_EXT_AIDING_HEADING \
                                             | RMC_BITS_EXT_AIDING_ATTITUDE)
-// IMX-6: ~1 KB/s, IMX-5: ~1 KB/s.  The IMX forwards DID_GPX_STATUS at most once every 5 s on a port
-// streaming this preset.
+// IMX-6: ~1 KB/s, IMX-5: ~1 KB/s
 #define RMC_PRESET_IMX_LOW_BANDWIDTH        (RMC_BITS_PRESET \
                                             | RMC_BITS_INS2 \
                                             | RMC_BITS_INTERNAL_LOW_BW \
