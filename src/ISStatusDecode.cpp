@@ -664,6 +664,9 @@ status_field_decode_t buildGpxStatusDecode()
     d.subfields.push_back(gerr("USB RX traffic detected", GPX_STATUS_USB_RX_TRAFFIC_DETECTED, "0x00000080 - USB RX traffic detected in last 30 seconds."));
     d.subfields.push_back(gerr("Firmware image confirmed", GPX_STATUS_UPDATE_CONFIRMED, "0x00000100 - Update confirmed."));
     d.subfields.push_back(gerr("RTK buffer overflow", GPX_STATUS_FAULT_RTK_QUEUE_LIMITED, "0x00010000 - RTK buffer overflow."));
+    d.subfields.push_back(gerr("Config flash write failed", GPX_STATUS_FAULT_FLASH_WRITE, "0x00020000 - Configuration flash write failed"));
+    d.subfields.push_back(gerr("Config flash checksum fault", GPX_STATUS_FAULT_FLASH_CHECKSUM, "0x00040000 - Configuration flash checksum fault"));
+    d.subfields.push_back(gerr("Config flash values invalid", GPX_STATUS_FAULT_FLASH_INVALID, "0x00080000 - Configuration flash values invalid"));
     d.subfields.push_back(gerr("GNSS receiver time fault", GPX_STATUS_FAULT_GNSS_RCVR_TIME, "0x00100000 - GNSS receiver time fault"));
     d.subfields.push_back(gerr("RTOS task period overrun", GPX_STATUS_FAULT_RTOS_TASK_PERIOD_OVERRUN, "0x00200000 - RTOS task period overrun"));   // added from SDK develop merge
     d.subfields.push_back(gerr("DMA fault", GPX_STATUS_FAULT_DMA, "0x00800000 - DMA fault"));
