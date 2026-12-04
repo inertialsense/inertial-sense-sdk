@@ -1983,6 +1983,7 @@ typedef struct PACKED
 #define RMC_PRESET_IMX_PPD                  (RMC_PRESET_IMX_PPD_NO_IMU \
                                             | RMC_BITS_PIMU \
                                             | RMC_BITS_REFERENCE_PIMU)
+// Used for IMU fault rejection development
 #define RMC_PRESET_IMX_PPD_IMUS_RAW         (RMC_PRESET_IMX_PPD_NO_IMU \
                                             | RMC_BITS_IMUS_RAW \
                                             | RMC_BITS_PIMU)
