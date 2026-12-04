@@ -154,7 +154,7 @@ CborRequest& CborRequest::subPorts(const std::vector<uint8_t>& ports)
 /**
  * @brief Encodes the request with the given MSG_REQ_ID.
  * @param reqId  request ID echoed by the replies
- * @return the CBOR message, empty if it could not be encoded
+ * @return the CBOR message, empty if it could not be encoded or the route is longer than CBOR_ROUTE_MAX
  */
 std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
 {
@@ -173,7 +173,9 @@ std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
     env.hasReqId = true;
     env.reqId = reqId;
     env.noTime = omitTime;
-    env.routeDepth = (uint8_t)std::min<size_t>(routePorts.size(), CBOR_ROUTE_MAX);
+    if (routePorts.size() > CBOR_ROUTE_MAX)
+        return {};      // a route the receiver would reject is not shortened into a different one
+    env.routeDepth = (uint8_t)routePorts.size();
     for (uint8_t i = 0; i < env.routeDepth; i++)
         env.route[i] = routePorts[i];
 

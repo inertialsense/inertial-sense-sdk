@@ -92,6 +92,14 @@ TEST(CborFormat, GetNestedPathsAndDidKeys)
     EXPECT_EQ(req.entries[0].second, Cbor().arr(1).arr(2).u(0).u(DID_INS_2).out());
 }
 
+TEST(CborFormat, GetPathNamesADidInsideTheGroupsOfRmcStored)
+{
+    // the GET path of a DID in RMC_STORED names the DID, as it did when the domain was keyed by port
+    CborRequest req = request("{RMC_STORED: {0: {DID_INS_2}}}", CBOR_MSG_TYPE_GET);
+    ASSERT_EQ(req.entries.size(), 1u);
+    EXPECT_EQ(req.entries[0].second, Cbor().arr(1).arr(2).u(0).u(DID_INS_2).out());
+}
+
 TEST(CborFormat, DataEncodesEachFieldAsItsType)
 {
     CborRequest req = request("{CONFIG_INS: {rotation: [0.5, 0, 1.25], dynamicModel: 4, ekfEnabled: true}}",
@@ -383,4 +391,107 @@ TEST(CborFormat, SubscriptionGroupsNameTheirPortsAndDids)
     ASSERT_TRUE(y["RMC_STORED"].IsSequence());
     EXPECT_EQ(y["RMC_STORED"][0]["SUB_PORTS"][0].as<std::string>(), "USB");
     EXPECT_TRUE(y["RMC_STORED"][0]["DID_INS_2"].IsSequence());
+}
+
+/*---------------------------------------------------------------------------------------------- SUBSCRIBE requests */
+
+/**
+ * Splits an encoded message into the encoded values of its top-level map, by key.
+ *
+ * @param msg  an encoded CBOR map
+ * @return the encoded value of each key, in message order
+ */
+static std::vector<std::pair<uint32_t, Bytes>> topLevel(const Bytes &msg)
+{
+    std::vector<std::pair<uint32_t, Bytes>> out;
+    nanocbor_value_t root, map;
+    nanocbor_decoder_init(&root, msg.data(), msg.size());
+    if (nanocbor_enter_map(&root, &map) < 0)
+        return out;
+    while (!nanocbor_at_end(&map))
+    {
+        uint32_t key = 0;
+        if (nanocbor_get_uint32(&map, &key) < 0)
+            break;
+        const uint8_t *start = map.cur;
+        if (nanocbor_skip(&map) < 0)
+            break;
+        out.emplace_back(key, Bytes(start, map.cur));
+    }
+    return out;
+}
+
+/**
+ * Finds the encoded value of a key in the result of topLevel(); fails the test when the key is missing.
+ *
+ * @param fields  the top-level entries of a message
+ * @param key     the key to find
+ * @return the encoded value of the key, or an empty vector if it is not there
+ */
+static Bytes valueOf(const std::vector<std::pair<uint32_t, Bytes>> &fields, uint32_t key)
+{
+    for (auto &f : fields)
+        if (f.first == key)
+            return f.second;
+    ADD_FAILURE() << "key 0x" << std::hex << key << " is not in the message";
+    return {};
+}
+
+TEST(CborRequestSubscribe, EncodesOptionsFlagsPortsRouteAndDidsInOneMap)
+{
+    CborRequest req(CBOR_MSG_TYPE_SUBSCRIBE);
+    req.option(CBOR_SUB_RATE_MULTI, 2).flag(CBOR_SUB_OPTION_PERSIST, true).subPorts({3, 0}).route({1, 2});
+    req.value(DID_INS_2, Cbor().arr(0).out());
+    req.value(DID_GNSS1_POS, Cbor().arr(0).out());
+    Bytes msg = req.encode(7);
+    ASSERT_FALSE(msg.empty());
+
+    auto fields = topLevel(msg);
+    EXPECT_EQ(valueOf(fields, CBOR_SUB_RATE_MULTI), Cbor().u(2).out()) << "an unsigned option";
+    EXPECT_EQ(valueOf(fields, CBOR_SUB_OPTION_PERSIST), Cbor().b(true).out()) << "a boolean option";
+    EXPECT_EQ(valueOf(fields, CBOR_SUB_PORTS), Cbor().arr(2).u(3).u(0).out()) << "the ports in the order given";
+    EXPECT_EQ(valueOf(fields, CBOR_MSG_ROUTE), Cbor().arr(2).u(1).u(2).out()) << "the route, outermost forwarder last";
+    EXPECT_EQ(valueOf(fields, DID_INS_2), Cbor().arr(0).out());
+    EXPECT_EQ(valueOf(fields, DID_GNSS1_POS), Cbor().arr(0).out());
+
+    // The map header counts exactly the entries that follow it: the three options, the DIDs, and the envelope keys.
+    nanocbor_value_t root, map;
+    nanocbor_decoder_init(&root, msg.data(), msg.size());
+    ASSERT_GE(nanocbor_enter_map(&root, &map), 0);
+    uint32_t declared = 0;
+    nanocbor_value_t probe = map;
+    while (!nanocbor_at_end(&probe))
+    {
+        ASSERT_GE(nanocbor_skip(&probe), 0);   // key
+        ASSERT_GE(nanocbor_skip(&probe), 0);   // value
+        declared++;
+    }
+    EXPECT_EQ(declared, fields.size());
+    EXPECT_GE(declared, 3u + 2u + 1u) << "options, DIDs and at least the message type";
+}
+
+TEST(CborRequestSubscribe, AFalseFlagIsEncodedAsFalse)
+{
+    CborRequest req(CBOR_MSG_TYPE_SUBSCRIBE);
+    req.flag(CBOR_SUB_OPTION_PERSIST, false);
+    req.value(DID_INS_2, Cbor().arr(0).out());
+    Bytes msg = req.encode(1);
+    ASSERT_FALSE(msg.empty());
+    EXPECT_EQ(valueOf(topLevel(msg), CBOR_SUB_OPTION_PERSIST), Cbor().b(false).out());
+}
+
+TEST(CborRequestSubscribe, ARouteLongerThanTheProtocolAllowsIsRefusedNotShortened)
+{
+    CborRequest req(CBOR_MSG_TYPE_SUBSCRIBE);
+    req.value(DID_INS_2, Cbor().arr(0).out());
+
+    std::vector<uint8_t> longest(CBOR_ROUTE_MAX);
+    for (size_t i = 0; i < longest.size(); i++)
+        longest[i] = (uint8_t)(i + 1);
+    req.route(longest);
+    EXPECT_FALSE(req.encode(1).empty()) << "a route of the maximum length is encoded whole";
+
+    longest.push_back(9);
+    req.route(longest);
+    EXPECT_TRUE(req.encode(1).empty()) << "a longer route is not turned into a different, shorter one";
 }
