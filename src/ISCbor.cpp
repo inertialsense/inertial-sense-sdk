@@ -2,6 +2,7 @@
  * @file ISCbor.cpp
  * @brief Host-side CBOR messaging helpers. See ISCbor.h.
  *
+ * @author Kyle Mallory on 2026-10-23
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -9,6 +10,7 @@
 #include <cstring>
 #include <cctype>
 
+#include <algorithm>
 #include "ISCbor.h"
 #include "ISComm.h"
 #include "ISConstants.h"
@@ -103,9 +105,62 @@ CborRequest& CborRequest::value(uint16_t did, std::vector<uint8_t> cbor)
     return *this;
 }
 
+/**
+ * @brief Adds an envelope option with an unsigned value, such as SUB_RATE_PERIOD or SUB_RATE_MULTI.
+ * @param key    the option's key
+ * @param value  its value
+ * @return this request
+ */
+CborRequest& CborRequest::option(uint16_t key, uint32_t value)
+{
+    uint8_t buf[8];
+    nanocbor_encoder_t enc;
+    nanocbor_encoder_init(&enc, buf, sizeof(buf));
+    nanocbor_fmt_uint(&enc, value);
+    options.emplace_back(key, std::vector<uint8_t>(buf, buf + nanocbor_encoded_len(&enc)));
+    return *this;
+}
+
+/**
+ * @brief Adds an envelope option with a boolean value, such as SUB_OPTION_PERSIST.
+ * @param key    the option's key
+ * @param value  its value
+ * @return this request
+ */
+CborRequest& CborRequest::flag(uint16_t key, bool value)
+{
+    options.emplace_back(key, std::vector<uint8_t>{ (uint8_t)(value ? 0xF5 : 0xF4) });
+    return *this;
+}
+
+/**
+ * @brief Adds SUB_PORTS: the ports a SUBSCRIBE applies to.
+ * @param ports  port numbers (port_id values)
+ * @return this request
+ */
+CborRequest& CborRequest::subPorts(const std::vector<uint8_t>& ports)
+{
+    std::vector<uint8_t> buf(ports.size() * 2 + 2);
+    nanocbor_encoder_t enc;
+    nanocbor_encoder_init(&enc, buf.data(), buf.size());
+    nanocbor_fmt_array(&enc, ports.size());
+    for (uint8_t port : ports)
+        nanocbor_fmt_uint(&enc, port);
+    buf.resize(nanocbor_encoded_len(&enc));
+    options.emplace_back(CBOR_SUB_PORTS, std::move(buf));
+    return *this;
+}
+
+/**
+ * @brief Encodes the request with the given MSG_REQ_ID.
+ * @param reqId  request ID echoed by the replies
+ * @return the CBOR message, empty if it could not be encoded or the route is longer than CBOR_ROUTE_MAX
+ */
 std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
 {
     size_t size = 64;
+    for (auto& o : options)
+        size += 3 + o.second.size();
     for (auto& e : entries)
         size += 3 + e.second.size();
     std::vector<uint8_t> buf(size);
@@ -118,6 +173,11 @@ std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
     env.hasReqId = true;
     env.reqId = reqId;
     env.noTime = omitTime;
+    if (routePorts.size() > CBOR_ROUTE_MAX)
+        return {};      // a route the receiver would reject is not shortened into a different one
+    env.routeDepth = (uint8_t)routePorts.size();
+    for (uint8_t i = 0; i < env.routeDepth; i++)
+        env.route[i] = routePorts[i];
 
     cbor_map_writer_t w;
     if (!cbor_map_begin(&w, buf.data(), buf.data() + buf.size()))
@@ -126,6 +186,14 @@ std::vector<uint8_t> CborRequest::encode(uint16_t reqId) const
     if (n < 0)
         return {};
     w.entries = (size_t)n;
+    for (auto& o : options)
+    {
+        if (nanocbor_fmt_uint(&w.enc, o.first) < 0 || (size_t)(w.enc.end - w.enc.cur) < o.second.size())
+            return {};
+        memcpy(w.enc.cur, o.second.data(), o.second.size());
+        w.enc.cur += o.second.size();
+        w.entries++;
+    }
     for (auto& e : entries)
     {
         if (e.second.empty() || nanocbor_fmt_uint(&w.enc, e.first) < 0 ||

@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repository.
+Guidance for Claude Code in this repository. The project's rules for every coding agent are in `AGENTS.md`, imported here; this file adds only what is specific to Claude Code.
+
+@AGENTS.md
 
 ## Code style
 

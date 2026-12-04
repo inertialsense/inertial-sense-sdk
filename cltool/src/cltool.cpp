@@ -1,3 +1,14 @@
+/**
+ * @file cltool.cpp
+ * @brief The command-line tool's command-line parsing, option handling and usage text.
+ *
+ * Parses cltool's arguments into g_commandLineOptions and prints the usage that documents each option. The tool's
+ * behavior for each option is in the cltool_*.cpp files beside it.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 /*
 MIT LICENSE
 
@@ -9,7 +20,6 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-
 
 #include "cltool.h"
 #include "cltool_cbor.h"
@@ -1400,6 +1410,9 @@ bool cltool_extractEventData()
 }
 IS_LEGACY_READER_USE_END
 
+/**
+ * Prints cltool's usage: its examples and the description of every option.
+ */
 void cltool_outputUsage()
 {
 	cout << boldOff;
@@ -1536,7 +1549,7 @@ void cltool_outputUsage()
     cout << "                                            " << boldOff << "           -cbor-get \"{CONFIG_PORTS: {Port}}\" -cbor-dst=GPX" << endlbOn;
     cout << "    -cbor-set \"{<DOMAIN>: {<FIELD1>: <VALUE>, ...}}\"" << boldOff << " As -set, over CBOR. Numeric keys (incl. MSG_* keys) are sent as given." << endlbOn;
     cout << "                                            " << boldOff << " Examples: -cbor-set \"{CONFIG_INS: {rotation[2]: 1.2}}\"" << endlbOn;
-    cout << "                                            " << boldOff << "           -cbor-set \"{RMC_STORED: {0: {RMC_PRESET: INS}}}\"" << endlbOn;
+    cout << "                                            " << boldOff << "           -cbor-set \"{RMC_STORED: [{SUB_PORTS: [USB], RMC_PRESET: INS}]}\"" << endlbOn;
     cout << "    -cbor-dst=<FILTER>  " << boldOff << "  Device(s) a -cbor-get/-cbor-set addresses: TYPE[-MAJOR[.MINOR]][::SN], parts left out match any" << endlbOn;
     cout << "                        " << boldOff << "  (GPX, GPX-1.0, IMX-5.0::SN62797), or all." << endlbOn;
     cout << "                        " << boldOff << "  Without it, the device at the other end of the link answers. A wildcard collects every reply." << endlbOn;

@@ -20,7 +20,7 @@
 
 namespace {
 
-int didKeyedDepth(int did);
+int didKeyedDepth(int did, bool path = false);
 int indexedDepth(int did);
 
 /** Scope::parent of a map the registry's name tables cannot place, whose keys fall back to the DID-wide lookups */
@@ -34,6 +34,7 @@ struct Scope
 {
     int     did = -1;       //!< root DID key of the entry, or -1 at the root
     int     depth = 0;      //!< map depth inside the entry (1 = the DID's own map)
+    bool    path = false;   //!< the scope of a GET key path, where an array's index is a level of its own
     int     parent = CBOR_REGISTRY_NO_PARENT;   //!< name-table index of the current map, NO_PARENT at a field-set root
 
     /**
@@ -61,7 +62,7 @@ struct Scope
         s.depth++;
         if (key < 0 || key >= 0x8000 || parent == SCOPE_PARENT_UNKNOWN)
             s.parent = SCOPE_PARENT_UNKNOWN;
-        else if (depth == indexedDepth(did) || depth == didKeyedDepth(did))
+        else if (depth == indexedDepth(did) || depth == didKeyedDepth(did, path))
             s.parent = CBOR_REGISTRY_NO_PARENT;
         else
         {
@@ -73,28 +74,39 @@ struct Scope
 };
 
 /**
- * Depth at which a DID's keys are themselves DIDs: CAPABILITIES lists each DID the device owns, and RMC / RMC_STORED
- * hold each port's subscribed DIDs under the port key.
+ * Gives the depth at which a DID's keys are themselves DIDs.
+ *
+ * CAPABILITIES lists each DID the device owns, and RMC / RMC_STORED hold an array of groups, each a map whose keys below
+ * 0x8000 are the subscribed DIDs. In a message an array does not add a level, so the keys of a group are at the depth
+ * of the DID's own value. In a GET key path the index of the group is a level of its own, so a DID follows it one level
+ * deeper.
+ *
+ * @param did   the root key of the domain
+ * @param path  true for the scope of a GET key path, false for a message
+ * @return the depth of a domain whose keys are DIDs, 0 for any other domain
  */
-int didKeyedDepth(int did)
+int didKeyedDepth(int did, bool path)
 {
     switch (did)
     {
     case CBOR_DOMAIN_CAPABILITIES: return 1;
     case CBOR_DOMAIN_RMC:
-    case CBOR_DOMAIN_RMC_STORED:   return 2;
+    case CBOR_DOMAIN_RMC_STORED:   return path ? 2 : 1;
     default:                    return 0;
     }
 }
 
-/** Depth at which a DID's keys below 0x8000 are indices (ROUTE_FILTER rules, RMC / RMC_STORED ports), or 0 */
+/**
+ * Gives the depth at which a DID's keys below 0x8000 are indices, as the rules of ROUTE_FILTER are.
+ *
+ * @param did  the root key of the domain
+ * @return the depth, or 0 for a domain with no indexed keys
+ */
 int indexedDepth(int did)
 {
     switch (did)
     {
-    case CBOR_DOMAIN_ROUTE_FILTER:
-    case CBOR_DOMAIN_RMC:
-    case CBOR_DOMAIN_RMC_STORED:   return 1;
+    case CBOR_DOMAIN_ROUTE_FILTER: return 1;
     default:                    return 0;
     }
 }
@@ -135,7 +147,7 @@ const char* keyName(const Scope& sc, int key)
     else if (const cbor_registry_name_t* e = cbor_registry_field_at((uint16_t)sc.did,
                  cbor_registry_field_index((uint16_t)sc.did, sc.parent, (uint16_t)key)))
         n = e->name;
-    if (!n && key < 0x8000 && sc.depth == didKeyedDepth(sc.did))
+    if (!n && key < 0x8000 && sc.depth == didKeyedDepth(sc.did, sc.path))
         n = didName(key);
     return n;
 }
@@ -199,7 +211,7 @@ int keyFromString(const Scope& sc, const std::string& s)
         k = e->key;
     else
         k = -1;
-    if (k < 0 && sc.depth == didKeyedDepth(sc.did))
+    if (k < 0 && sc.depth == didKeyedDepth(sc.did, sc.path))
         k = cborDidFromString(s);
     return k;
 }
@@ -1134,6 +1146,20 @@ int cborDidFromString(const std::string& s)
     return (did > DID_NULL && did < DID_COUNT) ? (int)did : -1;   // NameToDid() returns 0 when the name is unknown
 }
 
+/**
+ * Builds a CBOR request from its YAML text form.
+ *
+ * The root keys are domains, named or numbered; RMC and RMC_STORED take an array of subscription groups, and the other
+ * domains a map of field values (written as sent for a write, or as a selection of fields for a read). A field written
+ * as an element of an array (name[i]) is merged into the current values of its siblings.
+ *
+ * @param node     the parsed YAML
+ * @param op       the message operation (eCborMsgType): GET or DATA
+ * @param req      [out] the request, built on success
+ * @param error    [out] the reason, on failure
+ * @param current  the device's current values, for the partial writes of array elements
+ * @return true if the request was built
+ */
 bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, std::string& error,
                          const CborCurrentValues& current)
 {
@@ -1169,6 +1195,7 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         Scope sc = root.child(did);
         if (reqOp == CBOR_MSG_TYPE_GET)
         {
+            sc.path = true;
             std::vector<cbor_path_t> paths;
             cbor_path_t none = {};
             if (!collectPaths(kv.second, sc, none, paths, error))
@@ -1181,7 +1208,8 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         Writer w;
         const cbor_schema_t* schema = cbor_registry_did_schema((uint16_t)did);
         bool ok;
-        if (!kv.second.IsMap())
+        // A domain without a schema may hold an array (RMC and RMC_STORED: an array of groups)
+        if (!kv.second.IsMap() && !(kv.second.IsSequence() && !schema))
         {
             error = "a map of field values is needed for " + kv.first.as<std::string>();
             return false;
@@ -1189,6 +1217,8 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         if (schema)
             ok = encodeSchemaMap(&w.enc, schema, sc, kv.second,
                                  current ? (const uint8_t*)current((uint16_t)did) : nullptr, error);
+        else if (kv.second.IsSequence())
+            ok = encodeGeneric(&w.enc, sc, did, kv.second, error);
         else
             ok = encodeGenericMap(&w.enc, sc, kv.second, error);
         if (!ok || !w.ok())

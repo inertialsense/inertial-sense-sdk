@@ -36,8 +36,21 @@ public:
     CborRequest& to(uint64_t dstFilter) { dst = dstFilter; return *this; }
     /** @brief Sets MSG_ACK_TYPE (eCborAckType). */
     CborRequest& ack(uint8_t ackType) { this->ackType = ackType; return *this; }
+    /**
+     * @brief Sets MSG_ROUTE, as a forwarder does: the device keys what the request creates by the route and puts the route
+     *        on its replies and streamed messages.
+     * @param ports  the route, outermost forwarder last (at most CBOR_ROUTE_MAX entries)
+     * @return this request
+     */
+    CborRequest& route(const std::vector<uint8_t>& ports) { routePorts = ports; return *this; }
     /** @brief Asks for no time on the reply (MSG_OPTION_NO_TIME). */
     CborRequest& noTime() { omitTime = true; return *this; }
+
+    CborRequest& option(uint16_t key, uint32_t value);
+
+    CborRequest& flag(uint16_t key, bool value);
+
+    CborRequest& subPorts(const std::vector<uint8_t>& ports);
 
     /**
      * @brief Adds a GET entry: did: [field keys or key paths] (none = every field).
@@ -73,17 +86,14 @@ public:
      */
     CborRequest& value(uint16_t did, std::vector<uint8_t> cbor);
 
-    /**
-     * @brief Encodes the request with the given MSG_REQ_ID.
-     * @param reqId  request ID echoed by the replies
-     * @return the CBOR message, empty if it could not be encoded
-     */
     std::vector<uint8_t> encode(uint16_t reqId) const;
 
     uint8_t                                                 type = 0;       //!< MSG_TYPE operation, or 0 (inferred)
     std::optional<uint64_t>                                 dst;            //!< MSG_DST_DEV_FILTER, if set
     uint8_t                                                 ackType = CBOR_ACK_TYPE_ACK_MINIMAL;    //!< MSG_ACK_TYPE
     bool                                                    omitTime = false;   //!< MSG_OPTION_NO_TIME
+    std::vector<uint8_t>                                    routePorts;         //!< MSG_ROUTE, if any
+    std::vector<std::pair<uint16_t, std::vector<uint8_t>>>  options;        //!< Envelope option key and its encoded value
     std::vector<std::pair<uint16_t, std::vector<uint8_t>>>  entries;        //!< DID key and its encoded value
 };
 
