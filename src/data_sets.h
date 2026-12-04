@@ -1934,7 +1934,9 @@ typedef struct PACKED
 #define RMC_BITS_EVENT                  0x0800000000000000
 
 #define RMC_BITS_MASK                   0x0FFFFFFFFFFFFFFF
-#define RMC_BITS_INTERNAL_PPD           0x4000000000000000  //
+// Data sets without an RMC bit of their own are enabled by the internal bits; see didToInternalRmcBits().
+#define RMC_BITS_INTERNAL_LOW_BW        0x2000000000000000  // Internal low-bandwidth data
+#define RMC_BITS_INTERNAL_PPD           0x4000000000000000  // Internal post-processing data
 #define RMC_BITS_PRESET                 0x8000000000000000  // Indicate BITS is a preset.  This sets the rmc period multiple and enables broadcasting.
 
 #define RMC_PRESET_PPD_NAV_PERIOD_MULT_MS   100     // uint8
@@ -1955,7 +1957,6 @@ typedef struct PACKED
                                             | RMC_BITS_GNSS1_RAW \
                                             | RMC_BITS_GNSS2_RAW \
                                             | RMC_BITS_GNSS_BASE_RAW \
-                                            | RMC_BITS_GPX_PORT_MON \
                                             | RMC_BITS_EVENT)
 #define RMC_PRESET_IMX_EXT_AIDING           (RMC_BITS_EXT_AIDING_POS \
                                             | RMC_BITS_EXT_AIDING_VEL \
@@ -1963,13 +1964,16 @@ typedef struct PACKED
                                             | RMC_BITS_EXT_AIDING_DIR_SPEED \
                                             | RMC_BITS_EXT_AIDING_HEADING \
                                             | RMC_BITS_EXT_AIDING_ATTITUDE)
-// IMX-6: ~1 KB/s, IMX-5: ~1 KB/s
+// IMX-6: ~1 KB/s, IMX-5: ~1 KB/s.  The IMX forwards DID_GPX_STATUS at most once every 5 s on a port
+// streaming this preset.
 #define RMC_PRESET_IMX_LOW_BANDWIDTH        (RMC_BITS_PRESET \
                                             | RMC_BITS_INS2 \
+                                            | RMC_BITS_INTERNAL_LOW_BW \
                                             | RMC_PRESET_GPX_PPD \
                                             | RMC_PRESET_IMX_EXT_AIDING)
 #define RMC_PRESET_IMX_PPD_NO_IMU           (RMC_BITS_PRESET \
                                             | RMC_PRESET_IMX_LOW_BANDWIDTH \
+                                            | RMC_BITS_GPX_PORT_MON \
                                             | RMC_BITS_BAROMETER \
                                             | RMC_BITS_MAGNETOMETER \
                                             | RMC_BITS_INTERNAL_PPD \
@@ -5844,6 +5848,7 @@ uint16_t* getStringOffsetsLengths(eDataIDs dataId, uint16_t* offsetsLength);
 /** DID to RMC bit look-up table */
 extern const uint64_t g_didToRmcBit[DID_COUNT];
 uint64_t didToRmcBit(uint32_t dataId, uint64_t defaultRmcBits, uint64_t devInfoRmcBits);
+uint64_t didToInternalRmcBits(uint32_t dataId);
 
 /** DID to NMEA RMC bit look-up table */
 extern const uint64_t g_didToNmeaRmcBit[DID_COUNT];
