@@ -289,6 +289,7 @@ static const cbor_registry_name_t s_enum_rmc_preset[] = {
     { 11, "GPX_PPD" },
     { 12, "GPX_IMX" },
     { 13, "GPX_IMX_RTK_DBG" },
+    { 14, "IMX_LOW_BANDWIDTH" },
 };
 static const cbor_registry_name_t s_enum_rmc_preset_mode[] = {
     { 0, "REPLACE" },

@@ -2043,42 +2043,55 @@ typedef struct PACKED
 #define RMC_BITS_EVENT                  0x0800000000000000
 
 #define RMC_BITS_MASK                   0x0FFFFFFFFFFFFFFF
-#define RMC_BITS_INTERNAL_PPD           0x4000000000000000  //
+// Data sets without an RMC bit of their own are enabled by the internal bits; see didToInternalRmcBits().
+#define RMC_BITS_INTERNAL_LOW_BW        0x2000000000000000  // Internal low-bandwidth data
+#define RMC_BITS_INTERNAL_PPD           0x4000000000000000  // Internal post-processing data
 #define RMC_BITS_PRESET                 0x8000000000000000  // Indicate BITS is a preset.  This sets the rmc period multiple and enables broadcasting.
 
 #define RMC_PRESET_PPD_NAV_PERIOD_MULT_MS   100     // uint8
 #define RMC_PRESET_PPD_IMUS_PERIOD_MULT     255     // uint8
 
 // Preset: Post Processing Data
-#define RMC_PRESET_IMX_PPD_NO_IMU           (RMC_BITS_PRESET \
-                                            | RMC_BITS_INS2 \
-                                            | RMC_BITS_BAROMETER \
-                                            | RMC_BITS_MAGNETOMETER \
+#define RMC_PRESET_GNSS                     (RMC_BITS_PRESET \
                                             | RMC_BITS_GNSS1_POS \
                                             | RMC_BITS_GNSS2_POS \
                                             | RMC_BITS_GNSS1_VEL \
                                             | RMC_BITS_GNSS2_VEL \
+                                            | RMC_BITS_GNSS1_RTK_POS_REL \
+                                            | RMC_BITS_GNSS1_RTK_HDG_REL \
+                                            | RMC_BITS_GPX_STATUS\
+                                            | RMC_BITS_GPX_SYS_FAULT)
+#define RMC_PRESET_GPX_PPD                  (RMC_BITS_PRESET \
+                                            | RMC_PRESET_GNSS \
                                             | RMC_BITS_GNSS1_RAW \
                                             | RMC_BITS_GNSS2_RAW \
                                             | RMC_BITS_GNSS_BASE_RAW \
-                                            | RMC_BITS_GNSS1_RTK_POS_REL \
-                                            | RMC_BITS_GNSS1_RTK_HDG_REL \
-                                            | RMC_BITS_GPX_STATUS \
-                                            | RMC_BITS_GPX_DEBUG_ARRAY \
-                                            | RMC_BITS_INTERNAL_PPD \
-                                            | RMC_BITS_INL2_NED_SIGMA \
-                                            | RMC_BITS_DIAGNOSTIC_MESSAGE\
-                                            | RMC_BITS_EXT_AIDING_POS \
+                                            | RMC_BITS_EVENT)
+#define RMC_PRESET_IMX_EXT_AIDING           (RMC_BITS_EXT_AIDING_POS \
                                             | RMC_BITS_EXT_AIDING_VEL \
                                             | RMC_BITS_EXT_AIDING_SPEED \
                                             | RMC_BITS_EXT_AIDING_DIR_SPEED \
                                             | RMC_BITS_EXT_AIDING_HEADING \
-                                            | RMC_BITS_EXT_AIDING_ATTITUDE \
-                                            | RMC_BITS_GPX_SYS_FAULT \
+                                            | RMC_BITS_EXT_AIDING_ATTITUDE)
+// IMX-6: about 3 KB/s, plus GNSS raw data, events and external aiding when present
+#define RMC_PRESET_IMX_LOW_BANDWIDTH        (RMC_BITS_PRESET \
+                                            | RMC_BITS_INS2 \
+                                            | RMC_BITS_INTERNAL_LOW_BW \
+                                            | RMC_PRESET_GPX_PPD \
+                                            | RMC_PRESET_IMX_EXT_AIDING)
+#define RMC_PRESET_IMX_PPD_NO_IMU           (RMC_BITS_PRESET \
+                                            | RMC_PRESET_IMX_LOW_BANDWIDTH \
+                                            | RMC_BITS_BAROMETER \
+                                            | RMC_BITS_MAGNETOMETER \
+                                            | RMC_BITS_INTERNAL_PPD \
+                                            | RMC_BITS_INL2_NED_SIGMA \
+                                            | RMC_BITS_DIAGNOSTIC_MESSAGE\
                                             | RMC_BITS_TIME)
+// IMX-6: about 20 KB/s
 #define RMC_PRESET_IMX_PPD                  (RMC_PRESET_IMX_PPD_NO_IMU \
                                             | RMC_BITS_PIMU \
                                             | RMC_BITS_REFERENCE_PIMU)
+// Used for IMU fault rejection development
 #define RMC_PRESET_IMX_PPD_IMUS_RAW         (RMC_PRESET_IMX_PPD_NO_IMU \
                                             | RMC_BITS_IMUS_RAW \
                                             | RMC_BITS_PIMU)
@@ -2092,7 +2105,7 @@ typedef struct PACKED
                                             | RMC_BITS_IMUS_UNCAL \
                                             | RMC_BITS_PIMU)
 #define RMC_PRESET_INS                      (RMC_BITS_INS2 \
-                                            | RMC_BITS_GNSS1_POS \
+                                            | RMC_PRESET_GNSS \
                                             | RMC_BITS_PRESET)
 #define RMC_PRESET_IMX_PPD_RTK_DBG          (RMC_PRESET_IMX_PPD \
                                             | RMC_BITS_RTK_STATE \
@@ -2111,24 +2124,6 @@ typedef struct PACKED
 #define RMC_PRESET_ALLAN_VARIANCE_IMUS      (RMC_BITS_PRESET \
                                             | RMC_BITS_IMU \
                                             | RMC_BITS_IMUS)
-#define RMC_PRESET_GNSS (RMC_BITS_PRESET \
-                                            | RMC_BITS_GNSS1_POS \
-                                            | RMC_BITS_GNSS2_POS \
-                                            | RMC_BITS_GNSS1_VEL \
-                                            | RMC_BITS_GNSS2_VEL \
-                                            | RMC_BITS_GNSS1_RTK_POS_REL \
-                                            | RMC_BITS_GNSS1_RTK_HDG_REL \
-                                            | RMC_BITS_GPX_DEBUG_ARRAY \
-                                            | RMC_BITS_GPX_PORT_MON \
-                                            | RMC_BITS_EVENT \
-                                            | RMC_BITS_GPX_STATUS\
-                                            | RMC_BITS_GPX_SYS_FAULT \
-                                            | RMC_BITS_TIME)
-#define RMC_PRESET_GPX_PPD                  (RMC_BITS_PRESET \
-                                            | RMC_PRESET_GNSS \
-                                            | RMC_BITS_GNSS1_RAW \
-                                            | RMC_BITS_GNSS2_RAW \
-                                            | RMC_BITS_GNSS_BASE_RAW)
 
 /** @brief (DID_RMC, DID_GPX_RMC) Realtime Message Controller (RMC) enable state. Selects which data sets are broadcast and on which port(s); see the RMC description above and the RMC_BITS_... / RMC_OPTIONS_... defines for the full bit layout. Also embedded as the live broadcast-enable state inside @ref rmci_t and @ref grmci_t. IMU and Integrated IMU (PIMU) data transmit period is set separately using DID_SYS_PARAMS.navPeriodMs, not by this struct. */
 typedef struct PACKED
@@ -5982,6 +5977,7 @@ uint16_t* getStringOffsetsLengths(eDataIDs dataId, uint16_t* offsetsLength);
 /** DID to RMC bit look-up table */
 extern const uint64_t g_didToRmcBit[DID_COUNT];
 uint64_t didToRmcBit(uint32_t dataId, uint64_t defaultRmcBits, uint64_t devInfoRmcBits);
+uint64_t didToInternalRmcBits(uint32_t dataId);
 
 /** DID to NMEA RMC bit look-up table */
 extern const uint64_t g_didToNmeaRmcBit[DID_COUNT];
