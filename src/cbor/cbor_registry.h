@@ -276,6 +276,7 @@ typedef enum
     CBOR_RMC_PRESET_GPX_PPD = 11,
     CBOR_RMC_PRESET_GPX_IMX = 12,
     CBOR_RMC_PRESET_GPX_IMX_RTK_DBG = 13,
+    CBOR_RMC_PRESET_IMX_LOW_BANDWIDTH = 14,
 } eCborRmcPreset;
 
 /** Registry enum `rmc_preset_mode` */

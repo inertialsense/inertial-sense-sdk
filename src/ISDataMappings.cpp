@@ -557,6 +557,7 @@ std::string renderRmcBits(const data_info_t& info, std::any value, int arrayIdx,
             { RMC_BITS_EXT_AIDING_HEADING,  "External aiding heading" },
             { RMC_BITS_EXT_AIDING_ATTITUDE, "External aiding attitude" },
             { RMC_BITS_EVENT,               "Event" },
+            { RMC_BITS_INTERNAL_LOW_BW,     "Internal low-bandwidth data" },
             { RMC_BITS_INTERNAL_PPD,        "Internal post-processing data" },
             { RMC_BITS_PRESET,              "Preset" },
         });

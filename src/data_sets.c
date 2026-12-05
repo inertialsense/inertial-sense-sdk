@@ -713,6 +713,28 @@ uint64_t didToRmcBit(uint32_t dataId, uint64_t defaultRmcBits, uint64_t devInfoR
     else                            { return defaultRmcBits; }
 }
 
+/**
+ * Return the internal RMC bits that enable broadcast of a data set that has no RMC bit of its own.
+ *
+ * Data sets absent from g_didToRmcBit are streamed as internal data.  Every such data set is part of
+ * the post-processing stream (RMC_BITS_INTERNAL_PPD).  The subset listed here is also part of the
+ * low-bandwidth stream (RMC_BITS_INTERNAL_LOW_BW), so RMC_PRESET_IMX_LOW_BANDWIDTH carries it without
+ * the remaining internal data sets.  The result is intended as the defaultRmcBits argument of
+ * didToRmcBit(); the data set is enabled when the port's RMC bits contain any of the returned bits.
+ *
+ * @param dataId data set ID
+ *
+ * @return RMC_BITS_INTERNAL_PPD, with RMC_BITS_INTERNAL_LOW_BW added for low-bandwidth data sets
+ */
+uint64_t didToInternalRmcBits(uint32_t dataId)
+{
+    switch (dataId)
+    {
+    case DID_INL2_STATES:   return RMC_BITS_INTERNAL_PPD | RMC_BITS_INTERNAL_LOW_BW;
+    default:                return RMC_BITS_INTERNAL_PPD;
+    }
+}
+
 // DID to NMEA RMC bit look-up table
 const uint64_t g_didToNmeaRmcBit[DID_COUNT] =
 {
