@@ -1972,7 +1972,6 @@ typedef struct PACKED
                                             | RMC_PRESET_IMX_EXT_AIDING)
 #define RMC_PRESET_IMX_PPD_NO_IMU           (RMC_BITS_PRESET \
                                             | RMC_PRESET_IMX_LOW_BANDWIDTH \
-                                            | RMC_BITS_GPX_PORT_MON \
                                             | RMC_BITS_BAROMETER \
                                             | RMC_BITS_MAGNETOMETER \
                                             | RMC_BITS_INTERNAL_PPD \
