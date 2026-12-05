@@ -1964,7 +1964,7 @@ typedef struct PACKED
                                             | RMC_BITS_EXT_AIDING_DIR_SPEED \
                                             | RMC_BITS_EXT_AIDING_HEADING \
                                             | RMC_BITS_EXT_AIDING_ATTITUDE)
-// IMX-6: ~1 KB/s, IMX-5: ~1 KB/s
+// IMX-6: about 3 KB/s, plus GNSS raw data, events and external aiding when present
 #define RMC_PRESET_IMX_LOW_BANDWIDTH        (RMC_BITS_PRESET \
                                             | RMC_BITS_INS2 \
                                             | RMC_BITS_INTERNAL_LOW_BW \
@@ -1978,7 +1978,7 @@ typedef struct PACKED
                                             | RMC_BITS_INL2_NED_SIGMA \
                                             | RMC_BITS_DIAGNOSTIC_MESSAGE\
                                             | RMC_BITS_TIME)
-// IMX-6: ~14 KB/s, IMX-5: ~14 KB/s
+// IMX-6: about 20 KB/s
 #define RMC_PRESET_IMX_PPD                  (RMC_PRESET_IMX_PPD_NO_IMU \
                                             | RMC_BITS_PIMU \
                                             | RMC_BITS_REFERENCE_PIMU)
