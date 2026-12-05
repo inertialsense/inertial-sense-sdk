@@ -24,6 +24,7 @@ extern "C" {
 #define CBOR_ISB_DID                                 129      //!< the ISB DID that carries every CBOR message (DID_CBOR)
 
 #define RMC_CFG_MAX_PORTS                            6        //!< protocol limit defined by the registry
+#define RMC_CFG_MAX_GROUPS                           16       //!< protocol limit defined by the registry
 
 /** @name Root keys: one per domain */
 /** @{ */
@@ -59,8 +60,8 @@ extern "C" {
 #define CBOR_DID_NMEA_POWTLV                         0x3F13   //!< NMEA_POWTLV: NMEA sentence pseudo-DID (an RMC subscription key)
 #define CBOR_DID_NMEA_PGNSSP                         0x3F14   //!< NMEA_PGNSSP: NMEA sentence pseudo-DID (an RMC subscription key)
 #define CBOR_DOMAIN_CAPABILITIES                     0x7FFC   //!< CAPABILITIES: domain, served by IMX-5, IMX-6, GPX-1
-#define CBOR_DOMAIN_RMC_STORED                       0x7FFD   //!< RMC_STORED: domain, served by IMX-5, IMX-6
-#define CBOR_DOMAIN_RMC                              0x7FFE   //!< RMC: domain
+#define CBOR_DOMAIN_RMC_STORED                       0x7FFD   //!< RMC_STORED: domain, served by IMX-5, IMX-6, GPX-1
+#define CBOR_DOMAIN_RMC                              0x7FFE   //!< RMC: domain, served by IMX-5, IMX-6, GPX-1
 #define CBOR_DOMAIN_ROUTE_FILTER                     0x7FFF   //!< ROUTE_FILTER: domain, served by IMX-5, IMX-6
 /** @} */
 
@@ -85,8 +86,12 @@ extern "C" {
 /** @{ */
 #define CBOR_SUB_RATE_PERIOD                         0x9300   //!< SUBSCRIBE: uint32, default set by the protocol
 #define CBOR_SUB_RATE_MULTI                          0x9301   //!< SUBSCRIBE: uint32, default set by the protocol
-#define CBOR_SUB_PORTS                               0x9302   //!< SUBSCRIBE: array of uint8, up to 16, default set by the protocol, reserved
-#define CBOR_SUB_OPTION_PERSIST                      0x9303   //!< SUBSCRIBE: bool, default false, reserved
+#define CBOR_SUB_PORTS                               0x9302   //!< SUBSCRIBE: array of uint8, up to 16, default set by the protocol
+#define CBOR_SUB_OPTION_PERSIST                      0x9303   //!< SUBSCRIBE: bool, default false
+#define CBOR_SUB_RATE_UNIT                           0x9304   //!< SUBSCRIBE: uint8 (sub_rate_unit), default MS
+#define CBOR_SUB_DELIVERY                            0x9305   //!< SUBSCRIBE: uint8 (sub_delivery), default ISB
+#define CBOR_SUB_OFFSET                              0x9306   //!< SUBSCRIBE: uint16, default 0
+#define CBOR_SUB_SIZE                                0x9307   //!< SUBSCRIBE: uint16, default set by the protocol
 /** @} */
 
 /** Registry enum `can_message` */
@@ -196,6 +201,20 @@ typedef enum
     CBOR_PORT_ID_SPI = 4,
 } eCborPortId;
 
+/** Registry enum `sub_rate_unit` */
+typedef enum
+{
+    CBOR_SUB_RATE_UNIT_MS = 0,
+    CBOR_SUB_RATE_UNIT_US = 1,
+} eCborSubRateUnit;
+
+/** Registry enum `sub_delivery` */
+typedef enum
+{
+    CBOR_SUB_DELIVERY_ISB = 0,
+    CBOR_SUB_DELIVERY_CBOR = 1,
+} eCborSubDelivery;
+
 /** Registry enum `msg_type` */
 typedef enum
 {
@@ -255,8 +274,17 @@ typedef enum
     CBOR_RMC_PRESET_ALLAN_VARIANCE_IMUS = 9,
     CBOR_RMC_PRESET_GNSS = 10,
     CBOR_RMC_PRESET_GPX_PPD = 11,
-    CBOR_RMC_PRESET_IMX_LOW_BANDWIDTH = 12,
+    CBOR_RMC_PRESET_GPX_IMX = 12,
+    CBOR_RMC_PRESET_GPX_IMX_RTK_DBG = 13,
+    CBOR_RMC_PRESET_IMX_LOW_BANDWIDTH = 14,
 } eCborRmcPreset;
+
+/** Registry enum `rmc_preset_mode` */
+typedef enum
+{
+    CBOR_RMC_PRESET_MODE_REPLACE = 0,
+    CBOR_RMC_PRESET_MODE_ADD = 1,
+} eCborRmcPresetMode;
 
 /** Registry enum `nmea_speed_filter` */
 typedef enum

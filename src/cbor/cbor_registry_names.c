@@ -154,6 +154,10 @@ static const cbor_registry_name_t s_msgKeyNames[] = {
     { 0x9301, "SUB_RATE_MULTI" },
     { 0x9302, "SUB_PORTS" },
     { 0x9303, "SUB_OPTION_PERSIST" },
+    { 0x9304, "SUB_RATE_UNIT" },
+    { 0x9305, "SUB_DELIVERY" },
+    { 0x9306, "SUB_OFFSET" },
+    { 0x9307, "SUB_SIZE" },
 };
 
 static const cbor_registry_name_t s_enum_can_message[] = {
@@ -233,6 +237,14 @@ static const cbor_registry_name_t s_enum_port_id[] = {
     { 3, "USB" },
     { 4, "SPI" },
 };
+static const cbor_registry_name_t s_enum_sub_rate_unit[] = {
+    { 0, "MS" },
+    { 1, "US" },
+};
+static const cbor_registry_name_t s_enum_sub_delivery[] = {
+    { 0, "ISB" },
+    { 1, "CBOR" },
+};
 static const cbor_registry_name_t s_enum_msg_type[] = {
     { 1, "DATA" },
     { 2, "GET" },
@@ -275,7 +287,13 @@ static const cbor_registry_name_t s_enum_rmc_preset[] = {
     { 9, "ALLAN_VARIANCE_IMUS" },
     { 10, "GNSS" },
     { 11, "GPX_PPD" },
-    { 12, "IMX_LOW_BANDWIDTH" },
+    { 12, "GPX_IMX" },
+    { 13, "GPX_IMX_RTK_DBG" },
+    { 14, "IMX_LOW_BANDWIDTH" },
+};
+static const cbor_registry_name_t s_enum_rmc_preset_mode[] = {
+    { 0, "REPLACE" },
+    { 1, "ADD" },
 };
 static const cbor_registry_name_t s_enum_nmea_speed_filter[] = {
     { 0, "DEFAULT" },
@@ -295,12 +313,15 @@ static const cbor_registry_enum_t s_enums[] = {
     { "mag_id", s_enum_mag_id, sizeof(s_enum_mag_id) / sizeof(s_enum_mag_id[0]) },
     { "baro_id", s_enum_baro_id, sizeof(s_enum_baro_id) / sizeof(s_enum_baro_id[0]) },
     { "port_id", s_enum_port_id, sizeof(s_enum_port_id) / sizeof(s_enum_port_id[0]) },
+    { "sub_rate_unit", s_enum_sub_rate_unit, sizeof(s_enum_sub_rate_unit) / sizeof(s_enum_sub_rate_unit[0]) },
+    { "sub_delivery", s_enum_sub_delivery, sizeof(s_enum_sub_delivery) / sizeof(s_enum_sub_delivery[0]) },
     { "msg_type", s_enum_msg_type, sizeof(s_enum_msg_type) / sizeof(s_enum_msg_type[0]) },
     { "msg_type_flag", s_enum_msg_type_flag, sizeof(s_enum_msg_type_flag) / sizeof(s_enum_msg_type_flag[0]) },
     { "msg_status", s_enum_msg_status, sizeof(s_enum_msg_status) / sizeof(s_enum_msg_status[0]) },
     { "ack_type", s_enum_ack_type, sizeof(s_enum_ack_type) / sizeof(s_enum_ack_type[0]) },
     { "route_action", s_enum_route_action, sizeof(s_enum_route_action) / sizeof(s_enum_route_action[0]) },
     { "rmc_preset", s_enum_rmc_preset, sizeof(s_enum_rmc_preset) / sizeof(s_enum_rmc_preset[0]) },
+    { "rmc_preset_mode", s_enum_rmc_preset_mode, sizeof(s_enum_rmc_preset_mode) / sizeof(s_enum_rmc_preset_mode[0]) },
     { "nmea_speed_filter", s_enum_nmea_speed_filter, sizeof(s_enum_nmea_speed_filter) / sizeof(s_enum_nmea_speed_filter[0]) },
 };
 
@@ -313,14 +334,21 @@ typedef struct
 } key_enum_t;
 
 static const key_enum_t s_keyEnums[] = {
-    { 0xFFFF, 0xC000, 10 },
-    { 0xFFFF, 0xC004, 13 },
-    { 0xFFFF, 0xC008, 12 },
-    { CBOR_DOMAIN_RMC_STORED, 0x8001, 15 },
-    { CBOR_DOMAIN_RMC_STORED, 0x8002, 16 },
-    { CBOR_DOMAIN_RMC, 0x8001, 15 },
-    { CBOR_DOMAIN_RMC, 0x8002, 16 },
-    { CBOR_DOMAIN_ROUTE_FILTER, 0x0003, 14 },
+    { 0xFFFF, 0xC000, 12 },
+    { 0xFFFF, 0xC004, 15 },
+    { 0xFFFF, 0xC008, 14 },
+    { 0xFFFF, 0x9302, 9 },
+    { 0xFFFF, 0x9304, 10 },
+    { 0xFFFF, 0x9305, 11 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8000, 9 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8001, 17 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8002, 19 },
+    { CBOR_DOMAIN_RMC_STORED, 0x8003, 18 },
+    { CBOR_DOMAIN_RMC, 0x8000, 9 },
+    { CBOR_DOMAIN_RMC, 0x8001, 17 },
+    { CBOR_DOMAIN_RMC, 0x8002, 19 },
+    { CBOR_DOMAIN_RMC, 0x8003, 18 },
+    { CBOR_DOMAIN_ROUTE_FILTER, 0x0003, 16 },
 };
 
 /* Domains with a schema, over their view structs */
