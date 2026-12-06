@@ -1,7 +1,21 @@
+/**
+ * @file com_manager.cpp
+ * @brief Routes Inertial Sense binary (ISB) packets between registered ports and the data sets they carry.
+ *
+ * ISComManager owns the set of communication ports, steps their parsers, and dispatches each received
+ * packet: data packets are copied into registered data sets, get-data requests (one request or a list)
+ * are passed to the realtime message controller or scheduled as broadcasts, and stop-broadcast requests
+ * end them. It also schedules and sends the broadcasts that remain its own. The same code is compiled into
+ * the host SDK and the IMX firmware.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -543,9 +557,15 @@ int ISComManager::processBinaryRxPacket(protocol_type_t ptype, packet_t *pkt, po
         break;
 
     case PKT_TYPE_GET_DATA:
-#ifdef IS_IMX
+    {
+        // The payload is one request or a list of them; see is_comm_get_data_count().
+        p_data_get_t *requests = (p_data_get_t *)(pkt->data.ptr);
+        uint32_t count = is_comm_get_data_count(pkt->data.size);
+        bool failed = false;
+        for (uint32_t i = 0; i < count; i++)
         {
-            p_data_get_t *gdata = ((p_data_get_t *) (pkt->data.ptr));
+            p_data_get_t *gdata = &requests[i];
+#ifdef IS_IMX
             // Forward to gpx
             if (IO_CONFIG_GNSS1_TYPE(g_nvmFlashCfg->ioConfig) == IO_CONFIG_GNSS_TYPE_GPX && gdata->id != DID_GPX_FLASH_CFG &&
                 (((gdata->id >= DID_GPX_FIRST) && (gdata->id <= DID_GPX_LAST)) || gdata->id == DID_RTK_DEBUG))
@@ -560,12 +580,19 @@ int ISComManager::processBinaryRxPacket(protocol_type_t ptype, packet_t *pkt, po
                        g_GpxRtkDebugReq |= 0x01 << (portId(port) + 4); 
                 } 
             }
-        }
 #endif
-        if (getDataRequest(port, (p_data_get_t*)(pkt->data.ptr), pkt->data.size))
+            // Only a single request can be the short layout without flags.
+            uint32_t receivedSize = (count == 1) ? pkt->data.size : sizeof(p_data_get_t);
+            if (getDataRequest(port, gdata, receivedSize))
+            {
+                failed = true;
+            }
+        }
+        if (failed || count == 0)
         {
             sendAck(port, pkt, PKT_TYPE_NACK);
         }
+    }
         break;
 
     case PKT_TYPE_STOP_BROADCASTS_ALL_PORTS:

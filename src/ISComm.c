@@ -548,10 +548,16 @@ static protocol_type_t processIsbPkt(void* v)
 
     case PKT_TYPE_GET_DATA:
         {
-            p_data_get_t *get = (p_data_get_t*)&(isbPkt->payload.data);
-            // Validate data size
-            if (get->size <= ISB_MAX_DATASET_SIZE)
-            {   // Update data pointer
+            const p_data_get_t *get = (const p_data_get_t*)pkt->data.ptr;
+            uint32_t count = is_comm_get_data_count(pkt->data.size);
+            uint32_t i = 0;
+            // Validate the data size of every request
+            while (i < count && get[i].size <= ISB_MAX_DATASET_SIZE)
+            {
+                i++;
+            }
+            if (count && i == count)
+            {
                 return _PTYPE_INERTIAL_SENSE_CMD;
             }
         }
@@ -1651,6 +1657,81 @@ int is_comm_get_data(port_handle_t port, uint32_t did, uint32_t size, uint32_t o
     get.flags = 0;
 
     return is_comm_write(port, PKT_TYPE_GET_DATA, 0, sizeof(p_data_get_t), 0, &get);
+}
+
+/**
+ * Encode a GET_DATA packet that carries a list of data requests into a caller-provided buffer.
+ *
+ * The payload is the requests back to back.  A list of one is the same packet as a single request,
+ * so it is understood by every receiver; a longer list is recognized by its payload length (see
+ * is_comm_get_data_count()).  A receiver that predates request lists acts on the first request only.
+ *
+ * @param buf      destination buffer for the encoded packet
+ * @param buf_size capacity of buf in bytes
+ * @param comm     ISComm instance that provides the Tx packet counter
+ * @param gets     the requests, each with flags set explicitly
+ * @param count    number of requests, 1 to GET_DATA_MAX_REQUESTS
+ *
+ * @return number of bytes written, or -1 if count is out of range or the packet does not fit in buf
+ */
+int is_comm_get_data_list_to_buf(uint8_t *buf, uint32_t buf_size, is_comm_instance_t* comm, const p_data_get_t* gets, uint32_t count)
+{
+    if (gets == NULL || count == 0 || count > GET_DATA_MAX_REQUESTS)
+    {
+        return -1;
+    }
+
+    return is_comm_write_to_buf(buf, buf_size, comm, PKT_TYPE_GET_DATA, 0, count * sizeof(p_data_get_t), 0, gets);
+}
+
+/**
+ * Encode a GET_DATA packet that carries a list of data requests and write it to a port.
+ *
+ * See is_comm_get_data_list_to_buf() for the packet layout and how receivers interpret it.
+ *
+ * @param port  port to write the request to
+ * @param gets  the requests, each with flags set explicitly
+ * @param count number of requests, 1 to GET_DATA_MAX_REQUESTS
+ *
+ * @return number of bytes written, or -1 if count is out of range or the write fails
+ */
+int is_comm_get_data_list(port_handle_t port, const p_data_get_t* gets, uint32_t count)
+{
+    if (gets == NULL || count == 0 || count > GET_DATA_MAX_REQUESTS)
+    {
+        return -1;
+    }
+
+    return is_comm_write(port, PKT_TYPE_GET_DATA, 0, count * sizeof(p_data_get_t), 0, gets);
+}
+
+/**
+ * Return the number of data requests in the payload of a received GET_DATA packet.
+ *
+ * A payload no longer than one p_data_get_t holds a single request; a shorter one comes from a sender
+ * that predates p_data_get_t::flags.  A longer payload is a list of whole p_data_get_t elements, so its
+ * length must be a multiple of sizeof(p_data_get_t).  The two forms cannot be confused because senders
+ * of the shorter layout only ever send a single request.
+ *
+ * @param payloadSize size of the packet's data in bytes (packet_t::data.size)
+ *
+ * @return number of requests, or 0 if the payload is empty or its length is not a whole number of requests
+ */
+uint32_t is_comm_get_data_count(uint32_t payloadSize)
+{
+    if (payloadSize == 0)
+    {
+        return 0;
+    }
+    if (payloadSize <= sizeof(p_data_get_t))
+    {
+        return 1;
+    }
+    if (payloadSize % sizeof(p_data_get_t))
+    {
+        return 0;
+    }
+    return payloadSize / sizeof(p_data_get_t);
 }
 
 bool isbStream_shouldPreserve(uint64_t currentBits, uint64_t didBitMask, uint32_t currentPeriodMultiple, int requestedPeriod, bool preserveIfStreaming)
