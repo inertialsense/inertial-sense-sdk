@@ -549,18 +549,17 @@ typedef struct
 } p_data_buf_t;
 
 /**
- * @brief Represents the complete body of a PKT_TYPE_GET_DATA packet.
+ * @brief One data request in the body of a PKT_TYPE_GET_DATA packet.
  *
- * `flags` was appended after `period` (SN-8471) -- older senders never included it, and the wire
- * framing is self-describing (packet_hdr_t::payloadSize is explicit, not inferred from
- * sizeof(p_data_get_t)), so this is a backward/forward-compatible growth: older firmware
- * receiving a newer, larger request simply never reads past its own (smaller) compiled struct,
- * and newer firmware receiving an older, shorter request must not trust `flags` unless it first
- * confirms the actual received payload was large enough to include it -- see
- * GET_DATA_FLAGS_PRESERVE_STREAM below and ISComManager::getDataRequest()'s receivedPayloadSize
- * parameter. Any code constructing a p_data_get_t locally (not just decoding one off the wire)
- * must explicitly initialize `flags` (e.g. `= {}` or an explicit assignment) -- it is easy to
- * accidentally send uninitialized stack garbage in this field otherwise.
+ * The body is one request or a list of them back to back, distinguished by the payload length (see
+ * is_comm_get_data_count()).  A single request may be the 8-byte layout without `flags`, which older
+ * senders use: a receiver must not trust `flags` unless the received payload includes it (see
+ * GET_DATA_FLAGS_PRESERVE_STREAM and ISComManager::getDataRequest()'s receivedPayloadSize parameter).
+ * The elements of a list are always the full structure.
+ *
+ * The size of this structure is the stride of a request list, so it cannot grow without changing how
+ * receivers split a list.  Code constructing a p_data_get_t locally must initialize `flags` (for
+ * example with `= {}`), or uninitialized stack contents are sent in that field.
  */
 typedef struct
 {
@@ -579,6 +578,9 @@ typedef struct
     /** Request flags -- see GET_DATA_FLAGS_PRESERVE_STREAM. Always 0 from any sender that predates SN-8471. */
     uint16_t            flags;
 } p_data_get_t;
+
+/** Largest number of requests one GET_DATA packet can carry (see is_comm_get_data_count()). */
+#define GET_DATA_MAX_REQUESTS   (MAX_MSG_SIZE_ISB / sizeof(p_data_get_t))
 
 enum eGetDataFlags
 {
@@ -1217,6 +1219,12 @@ int is_comm_get_data_to_buf(uint8_t *buf, uint32_t buf_size, is_comm_instance_t*
  * @return Number of bytes written on success, or -1 on failure.
  */
 int is_comm_get_data(port_handle_t port, uint32_t did, uint32_t size, uint32_t offset, uint32_t periodMultiple);
+
+int is_comm_get_data_list_to_buf(uint8_t *buf, uint32_t buf_size, is_comm_instance_t* comm, const p_data_get_t* gets, uint32_t count);
+
+int is_comm_get_data_list(port_handle_t port, const p_data_get_t* gets, uint32_t count);
+
+uint32_t is_comm_get_data_count(uint32_t payloadSize);
 
 /**
  * @brief Encode a binary packet to set data on the device - puts the data ready to send into the buffer passed into is_comm_init.  An acknowledge packet is sent in response to this packet.
