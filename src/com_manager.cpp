@@ -472,10 +472,22 @@ int findAsciiMessage(const void * a, const void * b)
 }
 
 /**
-*   @brief Process binary packet content:
-*
-*    @return 0 on success.  -1 on failure.
-*/
+ * Act on a parsed ISB data or command packet received on a port.
+ *
+ * Data packets are copied into the registered data set and passed to the receive callback; a SET_DATA
+ * packet is acknowledged.  A GET_DATA packet carries one request or a list (see is_comm_get_data_count());
+ * each request is handled in order, and one NACK is sent if any request fails or the payload holds none.
+ * Only a single request can be the short layout without flags, so the received payload size is passed
+ * for it and the full request size for list elements.  The stop-broadcast packets disable broadcasts
+ * on all ports, on this port or for one data set, and ACK and NACK packets go to the acknowledge callback.
+ *
+ * @param ptype protocol type reported by the parser; only _PTYPE_INERTIAL_SENSE_DATA and
+ *              _PTYPE_INERTIAL_SENSE_CMD are processed
+ * @param pkt   the parsed packet
+ * @param port  port the packet arrived on, and to which replies are sent
+ *
+ * @return 0 on success, -1 if the packet type is not handled or the data packet is invalid
+ */
 int ISComManager::processBinaryRxPacket(protocol_type_t ptype, packet_t *pkt, port_handle_t port)
 {
     if ((ptype != _PTYPE_INERTIAL_SENSE_DATA) && (ptype != _PTYPE_INERTIAL_SENSE_CMD))

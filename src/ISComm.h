@@ -1368,12 +1368,6 @@ uint16_t crc_ccitt(const uint8_t *data, size_t length);
  */
 void is_comm_encode_hdr(packet_t *pkt, uint8_t flags, uint16_t did, uint16_t data_size, uint16_t offset, const void* data);
 
-/**
- * @brief Write a precomputed ISB packet to a port after updating its checksum.
- * @param port Port handle to write to.
- * @param pkt  Pointer to a precomputed packet_t (header and data must already be filled in).
- * @return Number of bytes written on success, or -1 on failure.
- */
 int is_comm_write_isb_precomp_to_port(port_handle_t port, packet_t *pkt);
 
 /**
