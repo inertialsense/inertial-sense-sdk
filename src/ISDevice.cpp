@@ -1582,7 +1582,7 @@ is_operation_result ISDevice::UploadImxCalibrationAsync(std::unique_ptr<ISDevice
 
     m_calibration = std::move(cal);
     m_calUploadState = 0;
-    m_calUploadNextStepMs = current_timeMs();   // the first step is due at once
+    m_calUploadNextStepMs = current_timeMs();  // the first step is due at once
     m_calUploadResult = IS_OP_IN_PROGRESS;
     log_info(IS_LOG_ISDEVICE, "[%s] Async calibration upload initiated.", getIdAsString().c_str());
     return IS_OP_OK;

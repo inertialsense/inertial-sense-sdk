@@ -1080,10 +1080,9 @@ TEST_F(test_ISDeviceCal_loadFromURL, invalidSerial_failsWithoutAnyRequest)
 
 // A caller that has just stored a calibration must load that record, not whichever one the device's list orders as newest:
 // loadFromURLByUuid() fetches the named calibration directly and never consults the list.
-TEST_F(test_ISDeviceCal_loadFromURL, byUuid_loadsTheNamedCalibrationNotTheNewest)
-{
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_loadsTheNamedCalibrationNotTheNewest) {
     RoutedHttpServer srv;
-    srv.addRoute(base + "/" + uidHex, 200, list({"dev-A"}));   // the list names cal-1 as the newest
+    srv.addRoute(base + "/" + uidHex, 200, list({"dev-A"}));  // the list names cal-1 as the newest
     srv.addRoute("/api/calibration/cal-1", 200, calBody());
     srv.addRoute("/api/calibration/cal-2", 200, calBody());
     ASSERT_TRUE(srv.start());
@@ -1097,8 +1096,7 @@ TEST_F(test_ISDeviceCal_loadFromURL, byUuid_loadsTheNamedCalibrationNotTheNewest
 }
 
 // The identity checks of loadFromURL() apply to a calibration named by calUuid as well
-TEST_F(test_ISDeviceCal_loadFromURL, byUuid_calibrationForAnotherDeviceIsRefused)
-{
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_calibrationForAnotherDeviceIsRefused) {
     RoutedHttpServer srv;
     srv.addRoute("/api/calibration/cal-2", 200, calBody(910564648u));
     srv.addRoute("/api/calibration/cal-3", 200, calBody(3054153446u, "IMX-6.0", "28001d00055046414138362000000000"));
@@ -1112,8 +1110,7 @@ TEST_F(test_ISDeviceCal_loadFromURL, byUuid_calibrationForAnotherDeviceIsRefused
 }
 
 // An unknown calUuid is reported as not found, and nothing is applied
-TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unknownUuidIsNotFound)
-{
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unknownUuidIsNotFound) {
     RoutedHttpServer srv;
     ASSERT_TRUE(srv.start());
 
@@ -1123,8 +1120,7 @@ TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unknownUuidIsNotFound)
 }
 
 // Without a calUuid or a valid serial there is nothing to load, so no request is sent
-TEST_F(test_ISDeviceCal_loadFromURL, byUuid_emptyUuidOrInvalidSerial_failsWithoutAnyRequest)
-{
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_emptyUuidOrInvalidSerial_failsWithoutAnyRequest) {
     RoutedHttpServer srv;
     srv.addRoute("/api/calibration/cal-1", 200, calBody());
     ASSERT_TRUE(srv.start());
@@ -1137,10 +1133,9 @@ TEST_F(test_ISDeviceCal_loadFromURL, byUuid_emptyUuidOrInvalidSerial_failsWithou
 }
 
 // A DB that cannot be reached is a connection failure (-1), which callers must not mistake for "no calibration on file" (404)
-TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unreachableDbIsAConnectionFailure)
-{
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unreachableDbIsAConnectionFailure) {
     int port = 0;
-    {   // a port that was just free and is closed again, so a connection to it is refused
+    {  // a port that was just free and is closed again, so a connection to it is refused
         RoutedHttpServer srv;
         ASSERT_TRUE(srv.start());
         port = std::stoi(srv.url().substr(srv.url().rfind(':') + 1));

@@ -1139,7 +1139,7 @@ private:
     std::unique_ptr<ISDeviceCal> m_calibration;                       //!< calibration object owned by the device while an async upload is in flight (nullptr otherwise)
     is_operation_result         m_calUploadResult = IS_OP_NONE;      //!< result of the most recent (or currently in-flight) async calibration upload
 
-    unsigned int m_calUploadNextStepMs = 0;   //!< current_timeMs() at or after which step() sends the next calibration upload step
+    unsigned int m_calUploadNextStepMs = 0;  //!< current_timeMs() at or after which step() sends the next calibration upload step
 
     /** @brief Static ISComm callback trampoline; forwards to ctx's onPacketHandler() if ctx is this device and port matches. @return the forwarded result, or -1 if ctx/port don't match. */
     static int processPacket(void* ctx, protocol_type_t ptype, packet_t *pkt, port_handle_t port);

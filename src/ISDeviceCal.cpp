@@ -1346,11 +1346,9 @@ ISHttpRequest::Response ISDeviceCal::loadFromURL(const std::string& restBaseUrl,
  *         connection/parse failure, 400 an empty calUuid or a device with no valid serial number, 404
  *         that no calibration is stored under calUuid, 409 that the calibration belongs to a different device.
  */
-ISHttpRequest::Response ISDeviceCal::loadFromURLByUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid)
-{
+ISHttpRequest::Response ISDeviceCal::loadFromURLByUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid) {
     const std::string devId = ISDevice::getIdAsString(devInfo);
-    if (calUuid.empty() || !serialNumberIsSet(devInfo.serialNumber))
-    {
+    if (calUuid.empty() || !serialNumberIsSet(devInfo.serialNumber)) {
         ISHttpRequest::Response r;
         r.statusCode = 400;
         r.statusMessage = calUuid.empty() ? utils::string_format("[%s] No calUuid given, so no calibration can be loaded", devId.c_str())
@@ -1371,8 +1369,7 @@ ISHttpRequest::Response ISDeviceCal::loadFromURLByUuid(const std::string& restBa
  * @param calUuid The calUuid the calibration is stored under.
  * @return the HTTP response, with the status codes listed at loadFromURLByUuid().
  */
-ISHttpRequest::Response ISDeviceCal::fetchAndLoadCalUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid)
-{
+ISHttpRequest::Response ISDeviceCal::fetchAndLoadCalUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid) {
     using json = nlohmann::json;
     const std::string hwType = utils::getHardwareAsString(devInfo);
     const std::string devId = ISDevice::getIdAsString(devInfo);
@@ -1386,7 +1383,12 @@ ISHttpRequest::Response ISDeviceCal::fetchAndLoadCalUuid(const std::string& rest
     {
         std::string msg = utils::string_format("[%s] Failed to fetch calibration data from %s", devId.c_str(), calUrl.c_str());
         log_error(IS_LOG_CALIBRATION, "%s", msg.c_str());
-        { ISHttpRequest::Response r; r.statusCode = -1; r.statusMessage = msg; return r; }
+        {
+            ISHttpRequest::Response r;
+            r.statusCode = -1;
+            r.statusMessage = msg;
+            return r;
+        }
     }
 
     if (calResp.statusCode != 200)
