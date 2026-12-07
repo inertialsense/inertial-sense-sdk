@@ -3,8 +3,13 @@
  * @brief Implementation of ISDevice, one connected Inertial Sense device: its communication, configuration, firmware
  * update and asynchronous calibration upload.
  *
+ * An ISDevice is bound to one port and does all of its work in step(), which the host calls repeatedly for every device,
+ * usually from one thread. Long operations (firmware updates, calibration uploads, configuration synchronization) are
+ * therefore driven a step at a time from step() and never wait inside it, so that one device's operation does not hold up
+ * the others.
+ *
  * @author Kyle Mallory on 2/24/24.
- * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "core/msg_logger.h"
@@ -96,8 +101,16 @@ uint32_t ISDevice::millisSinceLastRx(int ptype) {
 
 
 /**
- * Steps the communications for this device, sending any scheduled requests and parsing any received data on the device's associated port (if connected).
- * @return false if the device is inactionable, either through configuration or port status; otherwise true indicates a sufficient state to perform work, even if there was nothing to do.
+ * Steps the communications for this device: parses received data on the bound port and calls the registered handlers for
+ * each valid packet, and runs the device's other communication tasks.
+ *
+ * Those tasks include synchronizing data and configuration with the device, progressing a firmware update, and sending the
+ * next step of an asynchronous calibration upload (UploadImxCalibrationAsync()). Call it often enough that received data
+ * cannot overflow the port's RX buffer (typically every 1 ms or faster at 921600 baud). It never waits: a calibration upload
+ * step that is not yet due is skipped until a later call, so one thread can step many devices in turn.
+ *
+ * @return false if the device is inactionable, through configuration or port status; otherwise true, which indicates a
+ *         state sufficient to perform work, not that any data was parsed or anything was done
  */
 bool ISDevice::step() {
     FnProfiler fn("ISDevice::step() [" + getDescription(ESSENTIAL_FIRMWARE_INFO|COMPACT_SERIALNO) + "]", 50000);    // this shouldn't really ever take longer than 50ms to execute
@@ -1549,9 +1562,16 @@ bool ISDevice::LoadGpxFlashConfigFromFile(std::string path)
 }
 
 /**
- * @brief Initiates an asynchronous calibration upload. Ownership of the supplied
- * calibration object transfers to the device on accept; subsequent step() ticks drive
- * the per-step protocol until completion. See header for full result vocabulary.
+ * Initiates an asynchronous calibration upload.
+ *
+ * The device takes ownership of the calibration object on accept. Subsequent step() calls send the upload's steps,
+ * ISDeviceCal::CAL_UPLOAD_SLEEP_MS apart, the first at once, until it completes. Poll getCalibrationUploadResult() (or
+ * isCalibrationUploadInProgress()) for its status.
+ *
+ * @param cal heap-allocated calibration data; ownership transfers to the device on IS_OP_OK. On any other return value the
+ *            caller retains ownership.
+ * @return IS_OP_OK on accept (upload started); IS_OP_IN_PROGRESS if a prior upload is still in flight on this device;
+ *         IS_OP_CLOSED if the device is not connected
  */
 is_operation_result ISDevice::UploadImxCalibrationAsync(std::unique_ptr<ISDeviceCal> cal) {
     if (!isConnected())

@@ -445,15 +445,6 @@ public:
      */
     pfnIsCommGenMsgHandler registerProtocolHandler(int ptype, pfnIsCommGenMsgHandler cbHandler);
 
-    /**
-     * Called to process any pending, received data on the bound port, and call any registered handlers for any valid
-     * packets which are parsed from that data. Additionally, this call will manage other comm-related tasks such as
-     * data/config synchronization to the device, as well as progressing firmware updates, etc.  This function should
-     * be called a regular interval fast enough to prevent received data from overflowing the port's RX buffer
-     * (typically a 1ms interval or faster, for a 921600 Serial Baud rate)).
-     * @return false if the port is invalid or closed, otherwise true. Note that 'true' does NOT provide any indication
-     *  of data parsed, etc. Only that the port was valid, and that the maintenance functions were called.
-     */
     virtual bool step();
 
     /**
@@ -856,17 +847,6 @@ public:
     /** @copydoc LoadImxFlashConfigFromFile */
     bool LoadGpxFlashConfigFromFile(std::string path);
 
-    /**
-     * Initiates an asynchronous calibration upload. The device takes ownership of the
-     * supplied calibration object; subsequent step() ticks drive the per-step protocol
-     * until completion. Poll getCalibrationUploadResult() (or isCalibrationUploadInProgress())
-     * for status.
-     * @param cal heap-allocated calibration data; ownership transfers to the device on IS_OP_OK.
-     *            On any other return value the caller retains ownership.
-     * @return IS_OP_OK on accept (upload kicked off);
-     *         IS_OP_IN_PROGRESS if a prior upload is still in flight on this device (caller retains ownership);
-     *         IS_OP_CLOSED if the device is not connected (caller retains ownership).
-     */
     is_operation_result UploadImxCalibrationAsync(std::unique_ptr<ISDeviceCal> cal);
 
     /**

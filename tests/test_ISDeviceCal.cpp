@@ -7,8 +7,10 @@
  *   - loadCalibrationFromJsonObj() (pre-parsed json object)
  *   - loadCalibrationFromJsonString() (JSON string)
  *
- * Also verifies round-trip: save → load → compare
+ * Also verifies round-trip: save → load → compare, the identity keys of the calibration DB record, and loading a
+ * calibration from the calibration DB (loadFromURL(), loadFromURLByUuid()) against a loopback HTTP server.
  *
+ * @author Kyle Mallory on 2026-03-14
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
