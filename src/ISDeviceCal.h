@@ -300,21 +300,6 @@ public:
      */
     ISHttpRequest::Response loadFromURL(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo = NULL);
 
-    /**
-     * @brief Load one specific calibration from the calibration DB REST API by its calUuid.
-     *
-     * Unlike loadFromURL(), which applies the newest calibration on file for the device, this loads the
-     * calibration stored under calUuid, so a caller that has just stored a calibration loads exactly that
-     * record and not another one that the DB orders as newer. The same checks apply: a calibration whose
-     * serial, hardware type or manfUid does not match the device is refused.
-     * @param restBaseUrl Base URL of the calibration REST API (e.g. "https://cal.example.com").
-     * @param devInfo Target device info; its serial and hardware type must match the calibration's.
-     * @param manfInfo The device's manufacturing info, whose UID must match the calibration's manfUid, or NULL to skip that check.
-     * @param calUuid The calUuid the calibration is stored under.
-     * @return the HTTP response of the calibration fetch. statusCode == 200 on success; -1 indicates a
-     *         connection/parse failure, 400 an empty calUuid or a device with no valid serial number, 404
-     *         that no calibration is stored under calUuid, 409 that the calibration belongs to a different device.
-     */
     ISHttpRequest::Response loadFromURLByUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid);
 
     /**
@@ -521,14 +506,6 @@ public:
     cal_upload_ctx_t uploadCtx = {};    //!< per-upload state; owned by ISDeviceCal so async owners (ISDevice::m_calibration) have stable storage
 
 protected:
-    /**
-     * @brief Fetch the calibration stored under calUuid, check that it belongs to the device, and load it.
-     * @param restBaseUrl Base URL of the calibration REST API.
-     * @param devInfo Target device info; its serial and hardware type must match the calibration's.
-     * @param manfInfo The device's manufacturing info, whose UID must match the calibration's manfUid, or NULL to skip that check.
-     * @param calUuid The calUuid the calibration is stored under.
-     * @return the HTTP response, with the status codes listed at loadFromURLByUuid().
-     */
     ISHttpRequest::Response fetchAndLoadCalUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid);
 
     sOrthoCal ocal = {};                //!< orthonormalization calibration data
