@@ -1,9 +1,10 @@
 /**
  * @file ISDevice.cpp 
- * @brief ${BRIEF_DESC}
+ * @brief Implementation of ISDevice, one connected Inertial Sense device: its communication, configuration, firmware
+ * update and asynchronous calibration upload.
  *
  * @author Kyle Mallory on 2/24/24.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "core/msg_logger.h"
@@ -136,10 +137,15 @@ bool ISDevice::step() {
         didStuff = true;
     }
 
-    if (m_calibration && m_calUploadState != -1) {
+    // The steps of an upload are spaced CAL_UPLOAD_SLEEP_MS apart, so the device can write each one to flash before the next arrives
+    // (which matters over UART). The spacing is kept by skipping this device until the next step is due rather than by sleeping:
+    // the caller usually steps many devices in turn on one thread, and a sleep here would delay every one of them, so that N
+    // concurrent uploads would take N times as long as one. The signed difference keeps the comparison valid across the wrap of
+    // current_timeMs().
+    if (m_calibration && m_calUploadState != -1 && (int)(current_timeMs() - m_calUploadNextStepMs) >= 0) {
         const ISDeviceCal::AsyncState stepResult = ISDeviceCal::uploadSensorCalStep(port, m_calUploadState, *m_calibration, devInfo, m_calibration->uploadCtx);
          if (stepResult == ISDeviceCal::ASYNC_STATE__PENDING) {
-             SLEEP_MS(ISDeviceCal::CAL_UPLOAD_SLEEP_MS);   // Give the device a break between upload steps, important for uploads over UART.
+             m_calUploadNextStepMs = current_timeMs() + ISDeviceCal::CAL_UPLOAD_SLEEP_MS;
          } else {
             if (stepResult == ISDeviceCal::ASYNC_STATE__SUCCESS) {
                 m_calUploadResult = IS_OP_OK;
@@ -1556,6 +1562,7 @@ is_operation_result ISDevice::UploadImxCalibrationAsync(std::unique_ptr<ISDevice
 
     m_calibration = std::move(cal);
     m_calUploadState = 0;
+    m_calUploadNextStepMs = current_timeMs();   // the first step is due at once
     m_calUploadResult = IS_OP_IN_PROGRESS;
     log_info(IS_LOG_ISDEVICE, "[%s] Async calibration upload initiated.", getIdAsString().c_str());
     return IS_OP_OK;

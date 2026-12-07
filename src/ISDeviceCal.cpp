@@ -1312,20 +1312,48 @@ ISHttpRequest::Response ISDeviceCal::loadFromURL(const std::string& restBaseUrl,
 
     log_info(IS_LOG_CALIBRATION, "[%s] Found calibration UUID: %s (date: %s)", devId.c_str(), bestUuid.c_str(), bestDateTime.c_str());
 
+    // Steps 3 and 4: fetch the calibration, check that it belongs to this device, and load it
+    return fetchAndLoadCalUuid(restBaseUrl, devInfo, manfInfo, bestUuid);
+}
+
+ISHttpRequest::Response ISDeviceCal::loadFromURLByUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid)
+{
+    const std::string devId = ISDevice::getIdAsString(devInfo);
+    if (calUuid.empty() || !serialNumberIsSet(devInfo.serialNumber))
+    {
+        ISHttpRequest::Response r;
+        r.statusCode = 400;
+        r.statusMessage = calUuid.empty() ? utils::string_format("[%s] No calUuid given, so no calibration can be loaded", devId.c_str())
+                                          : utils::string_format("[%s] Device has no valid serial number, so it has no calibration in the DB", devId.c_str());
+        log_error(IS_LOG_CALIBRATION, "%s", r.statusMessage.c_str());
+        return r;
+    }
+
+    log_info(IS_LOG_CALIBRATION, "[%s] Fetching calibration %s from DB", devId.c_str(), calUuid.c_str());
+    return fetchAndLoadCalUuid(restBaseUrl, devInfo, manfInfo, calUuid);
+}
+
+ISHttpRequest::Response ISDeviceCal::fetchAndLoadCalUuid(const std::string& restBaseUrl, const dev_info_t& devInfo, const manufacturing_info_t* manfInfo, const std::string& calUuid)
+{
+    using json = nlohmann::json;
+    const std::string hwType = utils::getHardwareAsString(devInfo);
+    const std::string devId = ISDevice::getIdAsString(devInfo);
+    const std::string manfUid = manfInfo ? utils::manfUidToString(manfInfo->uid) : std::string();
+
     // Step 3: Fetch full calibration JSON
-    std::string calUrl = restBaseUrl + "/api/calibration/" + bestUuid;
+    std::string calUrl = restBaseUrl + "/api/calibration/" + calUuid;
     ISHttpRequest::Response calResp = ISHttpRequest::get(calUrl);
 
     if (calResp.statusCode == -1)
     {
         std::string msg = utils::string_format("[%s] Failed to fetch calibration data from %s", devId.c_str(), calUrl.c_str());
         log_error(IS_LOG_CALIBRATION, "%s", msg.c_str());
-        { ISHttpRequest::Response r; r.statusCode = 404; r.statusMessage = msg; return r; }
+        { ISHttpRequest::Response r; r.statusCode = -1; r.statusMessage = msg; return r; }
     }
 
     if (calResp.statusCode != 200)
     {
-        std::string msg = utils::string_format("[%s] Calibration DB returned HTTP %d for UUID %s: %s", devId.c_str(), calResp.statusCode, bestUuid.c_str(), calResp.statusMessage.c_str());
+        std::string msg = utils::string_format("[%s] Calibration DB returned HTTP %d for UUID %s: %s", devId.c_str(), calResp.statusCode, calUuid.c_str(), calResp.statusMessage.c_str());
         log_error(IS_LOG_CALIBRATION, "%s", msg.c_str());
         { ISHttpRequest::Response r; r.statusCode = calResp.statusCode; r.statusMessage = msg; return r; }
     }
@@ -1351,7 +1379,7 @@ ISHttpRequest::Response ISDeviceCal::loadFromURL(const std::string& restBaseUrl,
             mismatch = utils::string_format("manufacturing UID %s, not %s", jInf["manfUid"].get<std::string>().c_str(), manfUid.c_str());
         if (!mismatch.empty())
         {
-            std::string msg = utils::string_format("[%s] Calibration %s is for %s; refusing to load it", devId.c_str(), bestUuid.c_str(), mismatch.c_str());
+            std::string msg = utils::string_format("[%s] Calibration %s is for %s; refusing to load it", devId.c_str(), calUuid.c_str(), mismatch.c_str());
             log_error(IS_LOG_CALIBRATION, "%s", msg.c_str());
             { ISHttpRequest::Response r; r.statusCode = 409; r.statusMessage = msg; return r; }
         }
@@ -1362,8 +1390,8 @@ ISHttpRequest::Response ISDeviceCal::loadFromURL(const std::string& restBaseUrl,
         { ISHttpRequest::Response r; r.statusCode = -1; r.statusMessage = utils::string_format("[%s] Failed to parse calibration from DB", devId.c_str()); return r; }
     }
 
-    dbCalUuid_ = bestUuid;
-    std::string msg = utils::string_format("[%s] Successfully parsed calibration from DB (UUID: %s)", devId.c_str(), bestUuid.c_str());
+    dbCalUuid_ = calUuid;
+    std::string msg = utils::string_format("[%s] Successfully parsed calibration from DB (UUID: %s)", devId.c_str(), calUuid.c_str());
     log_info(IS_LOG_CALIBRATION, "%s", msg.c_str());
     { ISHttpRequest::Response r; r.statusCode = 200; r.statusMessage = msg; return r; }
 }
