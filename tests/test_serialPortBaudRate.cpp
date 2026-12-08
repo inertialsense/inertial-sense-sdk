@@ -1,17 +1,24 @@
 /**
- * Unit tests for the SDK serial-layer baud-rate policy (SN-8239).
+ * @file test_serialPortBaudRate.cpp
+ * @brief Unit tests for the serial layer's baud-rate policy and its classification of port-open failures.
  *
- * These exercise the pure, hardware-independent decision logic that gates baud-rate selection:
+ * These exercise the pure, hardware-independent decision logic in serialPortPlatform.c:
  *  - serialPortBaudRateSupported(): is a rate accepted at all (0 < rate <= 10 Mbaud)?
  *  - serialPortStandardBaudRate(): does a rate have a standard termios Bxxx constant, or must it use
  *    the platform custom-rate path (return 0)?
+ *  - serialPortOpenErrorIsTransient(): is a failed open() the transient state of a device node that is still
+ *    being set up, or an error to report?
  *
- * The actual USB DFU/serial transfer requires hardware and is covered by bench validation (Set C).
- * Both functions are POSIX-only (they live in the non-Windows branch of serialPortPlatform.c and
- * serialPortStandardBaudRate returns termios Bxxx constants), so the suite is compiled only off-Windows.
+ * The actual USB DFU/serial transfer requires hardware and is covered by bench validation. These functions are
+ * POSIX-only (they live in the non-Windows branch of serialPortPlatform.c), so the suite is compiled only off-Windows.
+ *
+ * @author Hephaestus Claudius-Maximus on 2026-07-07
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
+
+#include <cerrno>
 
 #if !defined(_WIN32)
 
@@ -62,6 +69,35 @@ TEST(SerialPortBaudRate, CustomRate_SupportedButNotStandard) {
     EXPECT_EQ(0, serialPortStandardBaudRate(1440000));
     EXPECT_EQ(1, serialPortBaudRateSupported(6000000));
     EXPECT_EQ(0, serialPortStandardBaudRate(6000000));
+}
+
+// --- serialPortOpenErrorIsTransient(): a device node that udev is still setting up is not an error ---
+
+/** Right after a device enumerates, the node refuses an ordinary user until udev applies its group and mode, so
+ *  EACCES on a node whose status changed within the window is the transient case and is not logged as an error. */
+TEST(SerialPortOpenError, PermissionDeniedOnANodeBeingSetUpIsTransient) {
+    EXPECT_EQ(1, serialPortOpenErrorIsTransient(EACCES, 0));
+    EXPECT_EQ(1, serialPortOpenErrorIsTransient(EACCES, 1));
+    EXPECT_EQ(1, serialPortOpenErrorIsTransient(EACCES, SERIAL_PORT_NODE_SETUP_WINDOW_S));
+}
+
+/** A node whose permissions have been settled for longer than the window refuses the user for good (for example a
+ *  user who is not in the group that owns the port), and that must still be reported as an error. */
+TEST(SerialPortOpenError, PermissionDeniedOnASettledNodeIsAnError) {
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EACCES, SERIAL_PORT_NODE_SETUP_WINDOW_S + 1));
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EACCES, 3600));
+}
+
+/** If the node's status cannot be read, nothing shows that it is being set up, so the failure is reported. */
+TEST(SerialPortOpenError, PermissionDeniedWithAnUnknownNodeAgeIsAnError) {
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EACCES, -1));
+}
+
+/** Only EACCES is explained by udev setting up the node; any other failure is reported however recent the node is. */
+TEST(SerialPortOpenError, OtherErrorsAreAlwaysErrors) {
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(ENOENT, 0));
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EBUSY, 0));
+    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EIO, 0));
 }
 
 #endif // !_WIN32

@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -9,6 +9,20 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * @file serialPortPlatform.c
+ * @brief Windows, Linux and macOS implementations of the serialPort.h function-pointer API.
+ *
+ * serialPortPlatformInit() installs the functions for the host platform into a serial port, and the rest of the
+ * serial layer calls through them, so code above this file does not depend on the operating system.  This file opens
+ * and configures the device, including baud rates that have no standard constant, and reads and writes it with
+ * timeouts.  Callers that reopen a port after a device resets retry the open, so a device node that is not yet
+ * accessible is reported at debug level rather than as an error.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2017-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include "core/base_port.h"
 #include "core/msg_logger.h"
@@ -24,6 +38,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <sys/ioctl.h>
 #include <sys/types.h>
 #include <sys/time.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/file.h>
@@ -234,6 +249,28 @@ int serialPortStandardBaudRate(int baudRate)
 int serialPortBaudRateSupported(int baudRate)
 {
     return (baudRate > 0 && baudRate <= SERIAL_PORT_BAUDRATE_MAX) ? 1 : 0;
+}
+
+/**
+ * @brief Report whether a failure to open a serial device is the transient state of a device node that is still
+ * being set up.
+ *
+ * When a USB serial device enumerates, for example after it resets, the kernel creates its device node owned by
+ * root with mode 0600, and udev then changes the node's group and mode to those its rules give.  An open() by an
+ * ordinary user between the two fails with EACCES, and an open() a moment later succeeds.  The change of group and
+ * mode updates the node's status-change time (st_ctime), so EACCES on a node whose status changed within
+ * SERIAL_PORT_NODE_SETUP_WINDOW_S is the transient case.  EACCES on a node whose status has not changed for longer
+ * is a permission the user does not have, such as a user who is not in the group that owns the port.  Pure decision
+ * logic, separated so it is unit-testable without a device.
+ *
+ * @param errorCode       the errno from the failed open()
+ * @param nodeChangeAgeS  seconds since the device node's status last changed (now - st_ctime), or a negative value
+ *                        if it could not be read
+ * @return int 1 if the failure is expected to clear on a later attempt, 0 if it should be reported as an error
+ */
+int serialPortOpenErrorIsTransient(int errorCode, long nodeChangeAgeS)
+{
+    return (errorCode == EACCES && nodeChangeAgeS >= 0 && nodeChangeAgeS <= SERIAL_PORT_NODE_SETUP_WINDOW_S) ? 1 : 0;
 }
 
 /**
@@ -612,7 +649,20 @@ static int serialPortOpenPlatform(port_handle_t port, const char* portName, int 
         // know about platform-specific errno values. The platform-specific detail
         // (errno + strerror) remains in serialPort->errorCode/error.
         serialPort->base.perror = PORT_ERROR__OPEN_FAILURE;
-        log_error(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Error opening port: %s (%d)", portName, serialPort->error, serialPort->errorCode);
+
+        // A node that udev is still setting up refuses an ordinary user for a moment after a device enumerates, and
+        // the callers that reopen a port retry until it opens, so that refusal is not an error.
+        struct stat nodeStat;
+        long nodeChangeAgeS = (stat(portName, &nodeStat) == 0) ? (long)(time(NULL) - nodeStat.st_ctime) : -1;
+        if (serialPortOpenErrorIsTransient(serialPort->errorCode, nodeChangeAgeS))
+        {
+            log_debug(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Port not yet accessible (device node changed %lds ago): %s (%d)",
+                      portName, nodeChangeAgeS, serialPort->error, serialPort->errorCode);
+        }
+        else
+        {
+            log_error(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Error opening port: %s (%d)", portName, serialPort->error, serialPort->errorCode);
+        }
         return 0;
     }
 
