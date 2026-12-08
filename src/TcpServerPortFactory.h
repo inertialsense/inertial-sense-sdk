@@ -273,6 +273,8 @@ private:
      */
     void recordListenError(eTcpListenErrorContext context);
 
+    int countOpenConnections() const;
+
     /** Closes a raw socket descriptor. */
     static void closeSocket(int sock) {
 #ifdef PLATFORM_IS_WINDOWS

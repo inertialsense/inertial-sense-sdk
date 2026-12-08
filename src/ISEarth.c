@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -9,6 +9,18 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT, IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * @file ISEarth.c
+ * @brief Earth-relative coordinate transformations: ECEF/LLA/NED conversions, range and bearing, radius of curvature,
+ * gravity model and GPS time helpers.
+ *
+ * These are the implementations of the functions declared in ISEarth.h, which the navigation code, the firmware and
+ * host tools share. Positions are on the WGS-84 ellipsoid unless a function states otherwise.
+ *
+ * @author waltjohnson on 2017-11-30
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #define _MATH_DEFINES_DEFINED
 #include <math.h>
@@ -534,12 +546,16 @@ void ned2llaDeg_d(ixVector3 ned, double llaRef[3], double result[3])
 }
 
 
-/*
- *  Find ECEF position given NED (north, east, down) from LLAref (WGS-84 standard)
+/**
+ * @brief Find the ECEF position given an NED (north, east, down) offset relative to llaRefDeg, double precision.
  *
- *  llaRefDeg[0] = latitude (degrees)
- *  llaRefDeg[1] = longitude (degrees)
- *  llaRefDeg[2] = msl altitude (m)
+ * The reference is converted to ECEF on the WGS-84 ellipsoid and the NED offset is rotated into ECEF at the reference
+ * latitude and longitude. The reference altitude is therefore the height above the WGS-84 ellipsoid; an altitude above
+ * mean sea level must first be converted to ellipsoidal height by adding the geoid undulation.
+ *
+ * @param ned       NED offset (m) from llaRefDeg.
+ * @param llaRefDeg Reference latitude (degrees), longitude (degrees) and height above the WGS-84 ellipsoid (m).
+ * @param ecef      Output: ECEF position (m).
  */
 void ned2ecef_d(const ixVector3 ned, const double llaRefDeg[3], double ecef[3])
 {
