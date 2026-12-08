@@ -89,9 +89,7 @@ TEST(SerialPortOpenError, PermissionDeniedOnASettledNodeIsAnError) {
 }
 
 /** If the node's status cannot be read, nothing shows that it is being set up, so the failure is reported. */
-TEST(SerialPortOpenError, PermissionDeniedWithAnUnknownNodeAgeIsAnError) {
-    EXPECT_EQ(0, serialPortOpenErrorIsTransient(EACCES, -1));
-}
+TEST(SerialPortOpenError, PermissionDeniedWithAnUnknownNodeAgeIsAnError) { EXPECT_EQ(0, serialPortOpenErrorIsTransient(EACCES, -1)); }
 
 /** Only EACCES is explained by udev setting up the node; any other failure is reported however recent the node is. */
 TEST(SerialPortOpenError, OtherErrorsAreAlwaysErrors) {

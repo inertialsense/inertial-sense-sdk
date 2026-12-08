@@ -268,10 +268,7 @@ int serialPortBaudRateSupported(int baudRate)
  *                        if it could not be read
  * @return int 1 if the failure is expected to clear on a later attempt, 0 if it should be reported as an error
  */
-int serialPortOpenErrorIsTransient(int errorCode, long nodeChangeAgeS)
-{
-    return (errorCode == EACCES && nodeChangeAgeS >= 0 && nodeChangeAgeS <= SERIAL_PORT_NODE_SETUP_WINDOW_S) ? 1 : 0;
-}
+int serialPortOpenErrorIsTransient(int errorCode, long nodeChangeAgeS) { return (errorCode == EACCES && nodeChangeAgeS >= 0 && nodeChangeAgeS <= SERIAL_PORT_NODE_SETUP_WINDOW_S) ? 1 : 0; }
 
 /**
  * @brief Configure the serial port.
@@ -492,6 +489,8 @@ int set_nonblocking(int fd)
  * On Windows, it handles the `\\\\.\\` prefix for COM ports above 9.
  * It also sets up the port for overlapped I/O if non-blocking.
  * On other platforms, it opens the port and then configures it using `configure_serial_port`.
+ * A failure to open is logged as an error, except EACCES on a device node that udev is still setting up (see
+ * serialPortOpenErrorIsTransient()), which is logged at debug level because the callers that reopen a port retry it.
  *
  * @param port The port handle.
  * @param portName The name of the port to open.
@@ -654,13 +653,10 @@ static int serialPortOpenPlatform(port_handle_t port, const char* portName, int 
         // the callers that reopen a port retry until it opens, so that refusal is not an error.
         struct stat nodeStat;
         long nodeChangeAgeS = (stat(portName, &nodeStat) == 0) ? (long)(time(NULL) - nodeStat.st_ctime) : -1;
-        if (serialPortOpenErrorIsTransient(serialPort->errorCode, nodeChangeAgeS))
-        {
-            log_debug(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Port not yet accessible (device node changed %lds ago): %s (%d)",
-                      portName, nodeChangeAgeS, serialPort->error, serialPort->errorCode);
-        }
-        else
-        {
+        if (serialPortOpenErrorIsTransient(serialPort->errorCode, nodeChangeAgeS)) {
+            log_debug(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Port not yet accessible (device node changed %lds ago): %s (%d)", portName, nodeChangeAgeS, serialPort->error,
+                      serialPort->errorCode);
+        } else {
             log_error(IS_LOG_PORT, "[%s] serialPortOpenPlatform():: Error opening port: %s (%d)", portName, serialPort->error, serialPort->errorCode);
         }
         return 0;
