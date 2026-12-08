@@ -5,12 +5,13 @@
  * Most tests generate a mixed stream of ISB, NMEA, u-blox, RTCM3 and Sony packets, send it through a
  * test port and check that every packet comes back framed and nothing is lost, including when the stream
  * is segmented, truncated or interleaved with garbage. Others pin particular behaviour: the get-data
- * request flags, the receive buffer's guard bytes, and NovAtel framing on frames recorded from a receiver.
+ * request flags and request lists, the receive buffer's guard bytes, and NovAtel framing on frames recorded from a receiver.
  *
  * @author Walt Johnson on 2023-10-03
  * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
 
+#include <cstring>
 #include <deque>
 #include <vector>
 
@@ -2328,4 +2329,189 @@ TEST(ISComm, novatel_parser_off_unless_enabled)
     auto found = n.feed(kNovatelLog, sizeof(kNovatelLog));
     for (protocol_type_t t : found)
         EXPECT_NE(t, _PTYPE_NOVATEL);
+}
+
+namespace {
+
+/**
+ * Parse an encoded byte stream and return the protocol type of the first complete packet or error.
+ *
+ * @param buf    the encoded bytes
+ * @param n      number of bytes in buf
+ * @param rxComm receive instance, initialized by the caller, that holds the parsed packet afterward
+ *
+ * @return the first protocol type other than _PTYPE_NONE, or _PTYPE_NONE if the stream ends first
+ */
+protocol_type_t parseFirst(const uint8_t* buf, int n, is_comm_instance_t& rxComm)
+{
+    for (int i = 0; i < n; ++i)
+    {
+        protocol_type_t pt = is_comm_parse_byte(&rxComm, buf[i]);
+        if (pt != _PTYPE_NONE)
+        {
+            return pt;
+        }
+    }
+    return _PTYPE_NONE;
+}
+
+}  // namespace
+
+// The payload length alone decides between one request and a list, so these lengths must map exactly.
+TEST(ISComm, GetDataCountFollowsThePayloadLength)
+{
+    EXPECT_EQ(is_comm_get_data_count(0), 0u);
+    EXPECT_EQ(is_comm_get_data_count(sizeof(p_data_get_t) - sizeof(uint16_t)), 1u);  // legacy, no flags
+    EXPECT_EQ(is_comm_get_data_count(sizeof(p_data_get_t)), 1u);
+    EXPECT_EQ(is_comm_get_data_count(2 * sizeof(p_data_get_t)), 2u);
+    EXPECT_EQ(is_comm_get_data_count(3 * sizeof(p_data_get_t)), 3u);
+    EXPECT_EQ(is_comm_get_data_count(2 * sizeof(p_data_get_t) - 1), 0u);
+    EXPECT_EQ(is_comm_get_data_count(2 * sizeof(p_data_get_t) + 1), 0u);
+
+    // Only the two single-request layouts are one request; every other length up to one request is malformed.
+    for (uint32_t size = 1; size <= sizeof(p_data_get_t) + 1; ++size)
+    {
+        bool single = (size == sizeof(p_data_get_t) - sizeof(uint16_t) || size == sizeof(p_data_get_t));
+        EXPECT_EQ(is_comm_get_data_count(size), single ? 1u : 0u) << "payload size " << size;
+    }
+}
+
+// A list of requests is encoded back to back and parses as one command carrying every request.
+TEST(ISComm, GetDataListRoundTrips)
+{
+    p_data_get_t gets[3] = {};
+    gets[0].id = DID_INS_2;
+    gets[0].period = 1;
+    gets[1].id = DID_GNSS1_POS;
+    gets[1].period = 5;
+    gets[1].size = 16;
+    gets[1].offset = 8;
+    gets[2].id = DID_DEV_INFO;
+    gets[2].flags = GET_DATA_FLAGS_PRESERVE_STREAM;
+
+    is_comm_instance_t txComm{};
+    uint8_t txCommBuf[256];
+    is_comm_init(&txComm, txCommBuf, sizeof(txCommBuf), nullptr);
+    uint8_t txBuf[256];
+    int n = is_comm_get_data_list_to_buf(txBuf, sizeof(txBuf), &txComm, gets, 3);
+    ASSERT_GT(n, 0);
+
+    is_comm_instance_t rxComm{};
+    uint8_t rxCommBuf[256];
+    is_comm_init(&rxComm, rxCommBuf, sizeof(rxCommBuf), nullptr);
+    ASSERT_EQ(parseFirst(txBuf, n, rxComm), _PTYPE_INERTIAL_SENSE_CMD);
+    ASSERT_EQ(is_comm_get_data_count(rxComm.rxPkt.data.size), 3u);
+    EXPECT_EQ(memcmp(rxComm.rxPkt.data.ptr, gets, sizeof(gets)), 0);
+}
+
+// A list of one is byte for byte the single-request packet, so receivers that predate lists still understand it.
+TEST(ISComm, GetDataListOfOneMatchesASingleRequest)
+{
+    p_data_get_t get = {};
+    get.id = DID_INS_2;
+    get.period = 4;
+
+    is_comm_instance_t commA{}, commB{};
+    uint8_t bufA[64], bufB[64], commBufA[64], commBufB[64];
+    is_comm_init(&commA, commBufA, sizeof(commBufA), nullptr);
+    is_comm_init(&commB, commBufB, sizeof(commBufB), nullptr);
+    int nA = is_comm_get_data_list_to_buf(bufA, sizeof(bufA), &commA, &get, 1);
+    int nB = is_comm_get_data_to_buf(bufB, sizeof(bufB), &commB, DID_INS_2, 0, 0, 4);
+    ASSERT_GT(nA, 0);
+    ASSERT_EQ(nA, nB);
+    EXPECT_EQ(memcmp(bufA, bufB, nA), 0);
+}
+
+// One bad request rejects the whole packet, as a single bad request always has.
+TEST(ISComm, GetDataListWithAnOversizeRequestIsRejected)
+{
+    p_data_get_t gets[2] = {};
+    gets[0].id = DID_INS_2;
+    gets[1].id = DID_GNSS1_POS;
+    gets[1].size = ISB_MAX_DATASET_SIZE + 1;
+
+    is_comm_instance_t txComm{}, rxComm{};
+    uint8_t txCommBuf[256], rxCommBuf[256], txBuf[256];
+    is_comm_init(&txComm, txCommBuf, sizeof(txCommBuf), nullptr);
+    is_comm_init(&rxComm, rxCommBuf, sizeof(rxCommBuf), nullptr);
+    int n = is_comm_get_data_list_to_buf(txBuf, sizeof(txBuf), &txComm, gets, 2);
+    ASSERT_GT(n, 0);
+    EXPECT_EQ(parseFirst(txBuf, n, rxComm), _PTYPE_PARSE_ERROR);
+}
+
+// A payload that is longer than one request but not a whole number of them is malformed.
+TEST(ISComm, GetDataPayloadOfPartialRequestsIsRejected)
+{
+    uint8_t payload[sizeof(p_data_get_t) + 4] = {};
+
+    is_comm_instance_t txComm{}, rxComm{};
+    uint8_t txCommBuf[256], rxCommBuf[256], txBuf[256];
+    is_comm_init(&txComm, txCommBuf, sizeof(txCommBuf), nullptr);
+    is_comm_init(&rxComm, rxCommBuf, sizeof(rxCommBuf), nullptr);
+    int n = is_comm_write_to_buf(txBuf, sizeof(txBuf), &txComm, PKT_TYPE_GET_DATA, 0, sizeof(payload), 0, payload);
+    ASSERT_GT(n, 0);
+    EXPECT_EQ(parseFirst(txBuf, n, rxComm), _PTYPE_PARSE_ERROR);
+}
+
+// A payload shorter than one request is malformed, so the parser rejects it before reading a request field from
+// beyond the payload.  The receive buffer is filled with bytes that would otherwise pass as a valid request size.
+TEST(ISComm, GetDataPayloadShorterThanOneRequestIsRejected)
+{
+    for (uint32_t size = 1; size < sizeof(p_data_get_t); ++size)
+    {
+        if (size == sizeof(p_data_get_t) - sizeof(uint16_t))
+        {
+            continue;  // the legacy single request without flags
+        }
+        uint8_t payload[sizeof(p_data_get_t)] = {};
+
+        is_comm_instance_t txComm{}, rxComm{};
+        uint8_t txCommBuf[256], rxCommBuf[256], txBuf[256];
+        memset(rxCommBuf, 0, sizeof(rxCommBuf));
+        is_comm_init(&txComm, txCommBuf, sizeof(txCommBuf), nullptr);
+        is_comm_init(&rxComm, rxCommBuf, sizeof(rxCommBuf), nullptr);
+        int n = is_comm_write_to_buf(txBuf, sizeof(txBuf), &txComm, PKT_TYPE_GET_DATA, 0, (uint16_t)size, 0, payload);
+        ASSERT_GT(n, 0);
+        EXPECT_EQ(parseFirst(txBuf, n, rxComm), _PTYPE_PARSE_ERROR) << "payload size " << size;
+    }
+}
+
+// The largest list fills a packet exactly and has no offset, so the port API must send it as the buffer API does.
+TEST(ISComm, GetDataListOfTheMaximumLengthIsWrittenToAPort)
+{
+    static p_data_get_t gets[GET_DATA_MAX_REQUESTS] = {};
+    for (uint32_t i = 0; i < GET_DATA_MAX_REQUESTS; ++i)
+    {
+        gets[i].id = DID_INS_2;
+        gets[i].period = (uint16_t)(i + 1);
+    }
+
+    initTestPorts();
+    int n = is_comm_get_data_list(TEST0_PORT, gets, GET_DATA_MAX_REQUESTS);
+    ASSERT_EQ(n, (int)(sizeof(packet_hdr_t) + sizeof(gets) + 2));
+    ASSERT_LE(n, MAX_MSG_SIZE_ISB);
+
+    static uint8_t rxBuf[MAX_MSG_SIZE_ISB];
+    ASSERT_EQ(portRead(TEST0_PORT, rxBuf, n), n);
+
+    is_comm_instance_t rxComm{};
+    static uint8_t rxCommBuf[MAX_MSG_SIZE];
+    is_comm_init(&rxComm, rxCommBuf, sizeof(rxCommBuf), nullptr);
+    ASSERT_EQ(parseFirst(rxBuf, n, rxComm), _PTYPE_INERTIAL_SENSE_CMD);
+    ASSERT_EQ(is_comm_get_data_count(rxComm.rxPkt.data.size), (uint32_t)GET_DATA_MAX_REQUESTS);
+    EXPECT_EQ(memcmp(rxComm.rxPkt.data.ptr, gets, sizeof(gets)), 0);
+}
+
+// The encoder refuses an empty list and one longer than a packet can carry.
+TEST(ISComm, GetDataListEncoderRejectsAnEmptyOrOversizeList)
+{
+    static p_data_get_t gets[GET_DATA_MAX_REQUESTS + 1] = {};
+    is_comm_instance_t comm{};
+    uint8_t commBuf[256];
+    static uint8_t buf[MAX_MSG_SIZE_ISB + 64];
+    is_comm_init(&comm, commBuf, sizeof(commBuf), nullptr);
+    EXPECT_EQ(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, gets, 0), -1);
+    EXPECT_EQ(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, gets, GET_DATA_MAX_REQUESTS + 1), -1);
+    EXPECT_EQ(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, nullptr, 1), -1);
+    EXPECT_GT(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, gets, GET_DATA_MAX_REQUESTS), 0);
 }

@@ -419,6 +419,22 @@ static inline void validPacketFound(is_comm_instance_t* c, int pktSize, int data
     validPacketReset(c, pktSize);
 }
 
+/**
+ * Advance the ISB parser by the byte at rxBuf.scan and classify a packet once it is complete.
+ *
+ * Installed by the parser when it sees the first ISB preamble byte, and called once for each subsequent
+ * byte.  The state machine matches the second preamble byte, reads the header to learn the frame size,
+ * and waits for the whole frame.  A complete frame has its size, offset and checksum validated and is
+ * copied into rxPkt.  The packet type then selects the result: a SET_DATA or DATA packet is limited to
+ * ISB_MAX_DATASET_SIZE, and a GET_DATA packet must carry a valid number of requests (see
+ * is_comm_get_data_count()), each no larger than ISB_MAX_DATASET_SIZE.  Any failure resets the parser
+ * and records the error.
+ *
+ * @param v the is_comm_instance_t being parsed
+ *
+ * @return _PTYPE_NONE while the packet is incomplete, _PTYPE_INERTIAL_SENSE_DATA, _PTYPE_INERTIAL_SENSE_CMD
+ *         or _PTYPE_INERTIAL_SENSE_ACK for a valid packet, or _PTYPE_PARSE_ERROR for an invalid one
+ */
 static protocol_type_t processIsbPkt(void* v)
 {
     is_comm_instance_t* c = (is_comm_instance_t*)v;
@@ -548,10 +564,16 @@ static protocol_type_t processIsbPkt(void* v)
 
     case PKT_TYPE_GET_DATA:
         {
-            p_data_get_t *get = (p_data_get_t*)&(isbPkt->payload.data);
-            // Validate data size
-            if (get->size <= ISB_MAX_DATASET_SIZE)
-            {   // Update data pointer
+            const p_data_get_t *get = (const p_data_get_t*)pkt->data.ptr;
+            uint32_t count = is_comm_get_data_count(pkt->data.size);
+            uint32_t i = 0;
+            // Validate the data size of every request
+            while (i < count && get[i].size <= ISB_MAX_DATASET_SIZE)
+            {
+                i++;
+            }
+            if (count && i == count)
+            {
                 return _PTYPE_INERTIAL_SENSE_CMD;
             }
         }
@@ -1653,6 +1675,79 @@ int is_comm_get_data(port_handle_t port, uint32_t did, uint32_t size, uint32_t o
     return is_comm_write(port, PKT_TYPE_GET_DATA, 0, sizeof(p_data_get_t), 0, &get);
 }
 
+/**
+ * Encode a GET_DATA packet that carries a list of data requests into a caller-provided buffer.
+ *
+ * The payload is the requests back to back.  A list of one is the same packet as a single request,
+ * so it is understood by every receiver; a longer list is recognized by its payload length (see
+ * is_comm_get_data_count()).  A receiver that predates request lists acts on the first request only.
+ *
+ * @param buf      destination buffer for the encoded packet
+ * @param buf_size capacity of buf in bytes
+ * @param comm     ISComm instance that provides the Tx packet counter
+ * @param gets     the requests, each with flags set explicitly
+ * @param count    number of requests, 1 to GET_DATA_MAX_REQUESTS
+ *
+ * @return number of bytes written, or -1 if count is out of range or the packet does not fit in buf
+ */
+int is_comm_get_data_list_to_buf(uint8_t *buf, uint32_t buf_size, is_comm_instance_t* comm, const p_data_get_t* gets, uint32_t count)
+{
+    if (gets == NULL || count == 0 || count > GET_DATA_MAX_REQUESTS)
+    {
+        return -1;
+    }
+
+    return is_comm_write_to_buf(buf, buf_size, comm, PKT_TYPE_GET_DATA, 0, count * sizeof(p_data_get_t), 0, gets);
+}
+
+/**
+ * Encode a GET_DATA packet that carries a list of data requests and write it to a port.
+ *
+ * See is_comm_get_data_list_to_buf() for the packet layout and how receivers interpret it.
+ *
+ * @param port  port to write the request to
+ * @param gets  the requests, each with flags set explicitly
+ * @param count number of requests, 1 to GET_DATA_MAX_REQUESTS
+ *
+ * @return number of bytes written, or -1 if count is out of range or the write fails
+ */
+int is_comm_get_data_list(port_handle_t port, const p_data_get_t* gets, uint32_t count)
+{
+    if (gets == NULL || count == 0 || count > GET_DATA_MAX_REQUESTS)
+    {
+        return -1;
+    }
+
+    return is_comm_write(port, PKT_TYPE_GET_DATA, 0, count * sizeof(p_data_get_t), 0, gets);
+}
+
+/**
+ * Return the number of data requests in the payload of a received GET_DATA packet.
+ *
+ * A single request is either the full p_data_get_t or the 8-byte layout without p_data_get_t::flags,
+ * which senders that predate the field use.  A longer payload is a list of whole p_data_get_t elements,
+ * so its length must be a multiple of sizeof(p_data_get_t).  The two forms cannot be confused because
+ * senders of the shorter layout only ever send a single request.  Every other length, including a
+ * payload shorter than one request, is malformed; a count of 0 makes the parser reject the packet
+ * before it reads any request field.
+ *
+ * @param payloadSize size of the packet's data in bytes (packet_t::data.size)
+ *
+ * @return number of requests, or 0 if the payload length is not one of the layouts above
+ */
+uint32_t is_comm_get_data_count(uint32_t payloadSize)
+{
+    if (payloadSize == sizeof(p_data_get_t) - sizeof(uint16_t) || payloadSize == sizeof(p_data_get_t))
+    {
+        return 1;
+    }
+    if (payloadSize == 0 || payloadSize % sizeof(p_data_get_t))
+    {
+        return 0;
+    }
+    return payloadSize / sizeof(p_data_get_t);
+}
+
 bool isbStream_shouldPreserve(uint64_t currentBits, uint64_t didBitMask, uint32_t currentPeriodMultiple, int requestedPeriod, bool preserveIfStreaming)
 {
     return requestedPeriod == 0
@@ -1718,6 +1813,20 @@ int is_comm_write_isb_precomp_to_buffer(uint8_t *buf, uint32_t buf_size, is_comm
     return pkt->size;
 }
 
+/**
+ * Write a precomputed ISB packet to a port after completing its checksum.
+ *
+ * The packet is assembled in a stack buffer and written with a single port write, so a packet written
+ * from another context to the same port cannot be interleaved with it.  The size check uses
+ * packet_t::size, which includes the offset field only when the packet has one, so a packet of exactly
+ * MAX_MSG_SIZE_ISB bytes is written.
+ *
+ * @param port port to write to; it must be an open ISComm port
+ * @param pkt  packet encoded by is_comm_encode_hdr(), which sets its header, data and size
+ *
+ * @return number of bytes written, or -1 if the port is not an open ISComm port or the packet is larger
+ *         than MAX_MSG_SIZE_ISB
+ */
 int is_comm_write_isb_precomp_to_port(port_handle_t port, packet_t *pkt)
 {
     if ((port == NULL) || !(portType(port) & PORT_TYPE__COMM) || !portIsOpened(port))
@@ -1725,8 +1834,8 @@ int is_comm_write_isb_precomp_to_port(port_handle_t port, packet_t *pkt)
         return -1;
     }
 
-    if (pkt->data.size + sizeof(packet_hdr_t) + 4 > MAX_MSG_SIZE_ISB)
-    {   // Packet size + offset + payload + footer is too large
+    if (pkt->size > MAX_MSG_SIZE_ISB)
+    {   // Header + optional offset + payload + footer is too large
         return -1;
     }
 
