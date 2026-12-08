@@ -27,18 +27,15 @@ The [Inertial Sense software development kit (SDK)](https://github.com/inertials
  * [Software Releases](https://github.com/inertialsense/inertial-sense-sdk/releases) - uINS, uAHRS, uIMU, and EVB-2 firmware and application installers.
  * [SDK & CLTool Source Code](https://github.com/inertialsense/inertial-sense-sdk) - Open source SDK repository with command line tool and example C/C++ source code.
 
-### Building an SDK environment on Air-Gapped computer:
+### Building the SDK on an air-gapped computer
 
-The default SDK build depends on `libusb` and `libudev`, and generates a version-info header (`repositoryInfo.h`) via a Python step that installs a couple of packages from PyPI. Both require network access, which can block a build on an air-gapped machine or on a SYSROOT with no USB support (e.g., a UART/serial-only embedded target).
+The SDK build has three dependencies to satisfy before building without network access:
 
-To avoid both dependencies, build using the lightweight pattern demonstrated in `ExampleProjects/Minimal_ISDevice`. This builds the SDK directly from source without `libusb`/`libudev`, and skips the PyPI-dependent version-file generation step entirely:
+* **libusb** is compiled from the sources bundled in `src/libusb` and needs nothing external.
+* **libudev** (Linux only) is required: CMake stops with an error if it is not found. Install the `libudev-dev` package (or your distribution's equivalent) from local package media.
+* **Version-header generation** runs `scripts/lib/update_version_files.sh` (`.bat` on Windows) during the build to write `src/version/repositoryInfo.h`. It runs in a Python virtual environment and installs `gitpython` and `semver` with pip. If a virtual environment is already active when the build starts, it is used as is, so activate one in which both packages are already installed, for example from wheels copied from a connected machine with `pip install --no-index --find-links <wheel directory> gitpython semver`. pip then finds the packages installed and needs no network.
 
-```cmake
-set(IS_SDK_BUILD_FROM_SOURCE ON CACHE BOOL "" FORCE)
-include(${IS_SDK_DIR}/include_is_sdk_find_library.cmake)
-```
-
-Note that communication is serial/UART only in this mode — USB/DFU firmware-update support is not available. See the example's `README.md` for a complete working build.
+Building from source (`set(IS_SDK_BUILD_FROM_SOURCE ON CACHE BOOL "" FORCE)` before including `include_is_sdk_find_library.cmake`, as `ExampleProjects/Minimal_ISDevice` shows) has the same dependencies; it does not remove libusb or libudev from the build.
 
 ### Hardware Design Files
 

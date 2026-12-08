@@ -146,6 +146,33 @@ TEST(TcpServerLifecycle, MaxConnectionsIsEnforced)
     closeAll(clients);
 }
 
+TEST(TcpServerLifecycle, RestartAfterShutdownAcceptsNewClients)
+{
+    // shutdown() closes the bound client ports but keeps their entries so the ports can still be released. Those closed
+    // connections must not count against maxConnections, or a server restarted at its limit would refuse every new client.
+    TestServer server(2);
+    auto first = connectClients(server, 2);
+    ASSERT_EQ(server.known(), 2);
+
+    server.shutdown();
+    closeAll(first);
+    ASSERT_TRUE(server.configure(server.clientPort(), "127.0.0.1", 2));
+
+    int c = -1;
+    for (int attempt = 0; attempt < 50 && c < 0; attempt++) {
+        c = tcp_test::connectTo(server.clientPort());
+        if (c < 0) usleep(10000);
+    }
+    ASSERT_GE(c, 0);
+    for (int attempt = 0; attempt < 100 && server.known() < 3; attempt++) {
+        server.acceptClients();
+        if (server.known() < 3) usleep(5000);
+    }
+    EXPECT_EQ(server.known(), 3) << "the new client should be accepted after the restart";
+    EXPECT_FALSE(tcp_test::peerSeesEof(c, 200)) << "the new client should not be refused at accept";
+    close(c);
+}
+
 TEST(TcpServerLifecycle, DestructorWithClientsDoesNotCrash)
 {
     // Run in a child process: before the fix the destructor crashed (iterator invalidation), which would take the whole test binary with it.

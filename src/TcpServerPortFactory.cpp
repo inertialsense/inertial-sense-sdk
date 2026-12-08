@@ -266,6 +266,22 @@ void TcpServerPortFactory::shutdownAllClients() {
 }
 
 /**
+ * Counts the accepted connections that still occupy a connection slot, for the maxConnections cap.
+ *
+ * An entry not yet bound to a port is a live socket and counts. A bound entry counts only while its port is open:
+ * shutdownAllClients() closes bound ports but keeps their entries so the ports can still be released, and those
+ * closed entries must not hold slots, or a server that is shut down and restarted would refuse every new client.
+ * @return the number of connections counted against factoryOptions.maxConnections
+ */
+int TcpServerPortFactory::countOpenConnections() const {
+    int count = 0;
+    for (const auto& ks : knownSockets) {
+        if (!ks.port || portIsOpened(ks.port)) count++;
+    }
+    return count;
+}
+
+/**
  * This is a private function, typically called by locatePorts() to process all pending connection requests.
  * @return
  */
@@ -286,7 +302,7 @@ bool TcpServerPortFactory::processPendingConnections(std::function<void(const so
         clientfd = accept(listen_fd, (struct sockaddr *) &clientaddr, &clientlen);
         if (clientfd >= 0) {
             // Enforce the connection cap: refuse the connection by closing it at accept.
-            if ((int)knownSockets.size() >= factoryOptions.maxConnections) {
+            if (countOpenConnections() >= factoryOptions.maxConnections) {
                 closeSocket(clientfd);
                 log_warn(IS_LOG_PORT_FACTORY, "tcpServerPortFactory rejected an incoming TCP connection: %d connections already open (maximum).", factoryOptions.maxConnections);
                 continue;

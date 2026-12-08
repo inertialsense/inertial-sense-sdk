@@ -1,9 +1,13 @@
 /**
- * Unit tests for the DFU updater's read-protection (RDP) decision logic and error-name lookup.
+ * @file test_ISDFUFirmwareUpdater.cpp
+ * @brief Unit tests for the DFU updater's read-protection (RDP) decision logic, error-name lookup and USB reset spacing.
  *
- * SN-8043: the USB DFU transfer itself requires hardware and is covered by a hardware-in-the-loop
- * test (Set C). These tests exercise the pure, hardware-independent decision logic that gates the
- * pre-flight RDP check and the post-write verification error reporting.
+ * The USB DFU transfer itself requires hardware and is covered by a hardware-in-the-loop test. These tests exercise the
+ * pure, hardware-independent decision logic that gates the pre-flight RDP check and the post-write verification error
+ * reporting, and the DfuUsbResetGate that spaces out USB resets across threads.
+ *
+ * @author Hephaestus on 2026-06-09
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <gtest/gtest.h>
@@ -147,11 +151,15 @@ TEST(DfuUsbResetGate, SlowResets_NeverOverlapAndKeepSpacing) {
         EXPECT_GE(spans[i].first - spans[i - 1].second, RESET_SPACING) << "resets " << i - 1 << " and " << i << " were too close";
 }
 
-TEST(DfuUsbResetGate, LoneCallerAfterSpacingElapsed_DoesNotWait) {
-    { DfuUsbResetGate gate; }
-    std::this_thread::sleep_for(RESET_SPACING);
+TEST(DfuUsbResetGate, ExpiredDeadline_RequestsNoWait) {
+    // A lone caller arriving after the spacing interval has elapsed must not wait. The wait is checked as computed rather
+    // than timed, so the test does not depend on how quickly the host schedules it.
+    const auto now = ThrottleClock::now();
+    EXPECT_EQ(ThrottleClock::duration::zero(), DfuUsbResetGate::waitTime(now - RESET_SPACING, now));
+    EXPECT_EQ(ThrottleClock::duration::zero(), DfuUsbResetGate::waitTime(now, now));
+}
 
-    auto start = ThrottleClock::now();
-    { DfuUsbResetGate gate; }
-    EXPECT_LT(ThrottleClock::now() - start, RESET_SPACING);
+TEST(DfuUsbResetGate, PendingDeadline_RequestsTheRemainingTime) {
+    const auto now = ThrottleClock::now();
+    EXPECT_EQ(ThrottleClock::duration(RESET_SPACING), DfuUsbResetGate::waitTime(now + RESET_SPACING, now));
 }
