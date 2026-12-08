@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -14,8 +14,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
  * @file serialPortPlatform.h
  * @brief Platform-specific initialization and baud-rate helpers backing the serialPort.h function-pointer API.
  *
+ * serialPortPlatformInit() installs the Windows, Linux or macOS implementation of the serial port functions, which
+ * serialPortPlatform.c defines.  The other declarations here are the pure decision helpers of the POSIX
+ * implementation (baud-rate support, and whether a failed open is a device node still being set up) and the Linux
+ * custom baud-rate call, exposed so the unit tests can exercise them without hardware.
+ *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef __IS_SERIALPORT_PLATFORM_H
@@ -55,6 +60,11 @@ int serialPortStandardBaudRate(int baudRate);
  * @return 1 if baudRate is in (0, SERIAL_PORT_BAUDRATE_MAX], 0 otherwise
  */
 int serialPortBaudRateSupported(int baudRate);
+
+/** Seconds after a device node's status changes during which EACCES on opening it is treated as the node still being set up (see serialPortOpenErrorIsTransient()). */
+#define SERIAL_PORT_NODE_SETUP_WINDOW_S 5
+
+int serialPortOpenErrorIsTransient(int errorCode, long nodeChangeAgeS);
 #endif
 
 #if defined(__linux__)
