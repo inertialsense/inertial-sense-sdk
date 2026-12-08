@@ -7,8 +7,10 @@
  *   - loadCalibrationFromJsonObj() (pre-parsed json object)
  *   - loadCalibrationFromJsonString() (JSON string)
  *
- * Also verifies round-trip: save → load → compare
+ * Also verifies round-trip: save → load → compare, the identity keys of the calibration DB record, and loading a
+ * calibration from the calibration DB (loadFromURL(), loadFromURLByUuid()) against a loopback HTTP server.
  *
+ * @author Kyle Mallory on 2026-03-14
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -1074,6 +1076,73 @@ TEST_F(test_ISDeviceCal_loadFromURL, invalidSerial_failsWithoutAnyRequest)
         EXPECT_EQ(cal.loadFromURL(srv.url(), dev, &manf).statusCode, 400) << bad;
     }
     EXPECT_TRUE(srv.requests().empty());
+}
+
+// A caller that has just stored a calibration must load that record, not whichever one the device's list orders as newest:
+// loadFromURLByUuid() fetches the named calibration directly and never consults the list.
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_loadsTheNamedCalibrationNotTheNewest) {
+    RoutedHttpServer srv;
+    srv.addRoute(base + "/" + uidHex, 200, list({"dev-A"}));  // the list names cal-1 as the newest
+    srv.addRoute("/api/calibration/cal-1", 200, calBody());
+    srv.addRoute("/api/calibration/cal-2", 200, calBody());
+    ASSERT_TRUE(srv.start());
+
+    ISDeviceCal cal;
+    auto r = cal.loadFromURLByUuid(srv.url(), dev, &manf, "cal-2");
+    EXPECT_EQ(r.statusCode, 200) << r.statusMessage;
+    EXPECT_EQ(cal.dbCalUuid(), "cal-2");
+    EXPECT_EQ(cal.info.devSerialNum, 3054153446u);
+    EXPECT_EQ(srv.requests(), std::vector<std::string>{"/api/calibration/cal-2"});
+}
+
+// The identity checks of loadFromURL() apply to a calibration named by calUuid as well
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_calibrationForAnotherDeviceIsRefused) {
+    RoutedHttpServer srv;
+    srv.addRoute("/api/calibration/cal-2", 200, calBody(910564648u));
+    srv.addRoute("/api/calibration/cal-3", 200, calBody(3054153446u, "IMX-6.0", "28001d00055046414138362000000000"));
+    ASSERT_TRUE(srv.start());
+
+    ISDeviceCal cal;
+    EXPECT_EQ(cal.loadFromURLByUuid(srv.url(), dev, &manf, "cal-2").statusCode, 409);
+    EXPECT_EQ(cal.loadFromURLByUuid(srv.url(), dev, &manf, "cal-3").statusCode, 409);
+    EXPECT_EQ(cal.info.devSerialNum, 0u) << "nothing may be applied";
+    EXPECT_TRUE(cal.dbCalUuid().empty());
+}
+
+// An unknown calUuid is reported as not found, and nothing is applied
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unknownUuidIsNotFound) {
+    RoutedHttpServer srv;
+    ASSERT_TRUE(srv.start());
+
+    ISDeviceCal cal;
+    EXPECT_EQ(cal.loadFromURLByUuid(srv.url(), dev, &manf, "cal-9").statusCode, 404);
+    EXPECT_EQ(cal.info.devSerialNum, 0u);
+}
+
+// Without a calUuid or a valid serial there is nothing to load, so no request is sent
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_emptyUuidOrInvalidSerial_failsWithoutAnyRequest) {
+    RoutedHttpServer srv;
+    srv.addRoute("/api/calibration/cal-1", 200, calBody());
+    ASSERT_TRUE(srv.start());
+
+    ISDeviceCal cal;
+    EXPECT_EQ(cal.loadFromURLByUuid(srv.url(), dev, &manf, "").statusCode, 400);
+    dev.serialNumber = 0;
+    EXPECT_EQ(cal.loadFromURLByUuid(srv.url(), dev, &manf, "cal-1").statusCode, 400);
+    EXPECT_TRUE(srv.requests().empty());
+}
+
+// A DB that cannot be reached is a connection failure (-1), which callers must not mistake for "no calibration on file" (404)
+TEST_F(test_ISDeviceCal_loadFromURL, byUuid_unreachableDbIsAConnectionFailure) {
+    int port = 0;
+    {  // a port that was just free and is closed again, so a connection to it is refused
+        RoutedHttpServer srv;
+        ASSERT_TRUE(srv.start());
+        port = std::stoi(srv.url().substr(srv.url().rfind(':') + 1));
+    }
+
+    ISDeviceCal cal;
+    EXPECT_EQ(cal.loadFromURLByUuid("http://127.0.0.1:" + std::to_string(port), dev, &manf, "cal-1").statusCode, -1);
 }
 
 
