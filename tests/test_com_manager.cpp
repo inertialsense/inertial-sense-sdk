@@ -1,5 +1,19 @@
+/**
+ * @file test_com_manager.cpp
+ * @brief Unit tests for ISComManager: transmit and receive of mixed protocol streams, and get-data requests.
+ *
+ * Most tests send a generated stream of ISB, NMEA, u-blox and RTCM3 packets through a test port and check
+ * that the communications manager delivers every packet, including when the stream is segmented or mixed
+ * with garbage. Others pin the handling of PKT_TYPE_GET_DATA: sanitizing the flags of a short legacy
+ * request, and passing each request of a request list to the realtime message controller.
+ *
+ * @author Kyle Mallory on 2024-02-01
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <gtest/gtest.h>
 #include <deque>
+#include <vector>
 
 #include "com_manager.h"
 #include "ring_buffer.h"
@@ -1142,3 +1156,84 @@ TEST(ComManager, GetDataRequest_DefaultReceivedSizeTrustsFlags)
     EXPECT_EQ(req.flags, (uint16_t)GET_DATA_FLAGS_PRESERVE_STREAM);
 }
 
+namespace {
+
+/** Requests the test RMC handler received, in order. */
+std::vector<p_data_get_t> s_rmcRequests;
+
+/**
+ * Record a data request and report it handled, standing in for the realtime message controller.
+ *
+ * @param ctx  communications manager that received the request (unused)
+ * @param req  the request
+ * @param port port the request arrived on (unused)
+ *
+ * @return 0, so the communications manager treats the request as handled by the controller
+ */
+int recordRmcRequest(void* ctx, p_data_get_t* req, port_handle_t port)
+{
+    (void)ctx;
+    (void)port;
+    s_rmcRequests.push_back(*req);
+    return 0;
+}
+
+/**
+ * Deliver a received PKT_TYPE_GET_DATA payload to a communications manager whose RMC handler records each request.
+ *
+ * @param payload     the packet's payload
+ * @param payloadSize payload size in bytes
+ */
+void deliverGetData(const void* payload, uint16_t payloadSize)
+{
+    ISComManager cm;
+    cm.init(NULL, TASK_PERIOD_MS, 0, 0, recordRmcRequest, 0, &g_cmBufBcastMsg);
+    s_rmcRequests.clear();
+
+    packet_t pkt = {};
+    pkt.hdr.flags = PKT_TYPE_GET_DATA;
+    pkt.data.ptr = (uint8_t*)payload;
+    pkt.data.size = payloadSize;
+    cm.processBinaryRxPacket(_PTYPE_INERTIAL_SENSE_CMD, &pkt, nullptr);
+}
+
+}  // namespace
+
+// A request list must reach the controller one request at a time, in order and unaltered, or a host
+// that batches its subscriptions would get only some of them.
+TEST(ComManager, GetDataList_EachRequestReachesTheRmcHandler)
+{
+    p_data_get_t gets[3] = {};
+    gets[0].id = DID_INS_2;
+    gets[0].period = 1;
+    gets[1].id = DID_GNSS1_POS;
+    gets[1].period = 5;
+    gets[2].id = DID_DEV_INFO;
+    gets[2].period = 0;
+    gets[2].flags = GET_DATA_FLAGS_PRESERVE_STREAM;
+
+    deliverGetData(gets, sizeof(gets));
+
+    ASSERT_EQ(s_rmcRequests.size(), 3u);
+    for (int i = 0; i < 3; i++)
+    {
+        EXPECT_EQ(s_rmcRequests[i].id, gets[i].id) << "request " << i;
+        EXPECT_EQ(s_rmcRequests[i].period, gets[i].period) << "request " << i;
+        EXPECT_EQ(s_rmcRequests[i].flags, gets[i].flags) << "request " << i;
+    }
+}
+
+// The legacy 8-byte request is still a single request, and its flags are cleared because it did not send them.
+TEST(ComManager, GetDataList_ShortLegacyRequestIsOneRequestWithoutFlags)
+{
+    p_data_get_t get = {};
+    get.id = DID_INS_2;
+    get.period = 2;
+    get.flags = GET_DATA_FLAGS_PRESERVE_STREAM;  // stale bytes beyond the short payload
+
+    deliverGetData(&get, sizeof(p_data_get_t) - sizeof(get.flags));
+
+    ASSERT_EQ(s_rmcRequests.size(), 1u);
+    EXPECT_EQ(s_rmcRequests[0].id, (uint16_t)DID_INS_2);
+    EXPECT_EQ(s_rmcRequests[0].flags, 0);
+}
