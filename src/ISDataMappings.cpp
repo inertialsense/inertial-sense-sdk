@@ -1100,7 +1100,7 @@ static void PopulateMapBit(data_set_t data_set[DID_COUNT], uint32_t did)
         + std::to_string(BIT_CMD_OFF) + "=off, "
         + std::to_string(BIT_CMD_FULL_STATIONARY) + "=start full, "
         + std::to_string(BIT_CMD_BASIC_MOVING) + "=start basic, "
-        + std::to_string(BIT_CMD_FULL_STATIONARY_HIGH_ACCURACY) + "=start full HA, "
+        + std::to_string(BIT_CMD_FULL_STATIONARY_POST_CALIBRATION) + "=start full post-cal, "
         + std::to_string(BIT_CMD_IMU_REJECT) + "=IMU fault rej., "
         + std::to_string(BIT_CMD_IMU_REJECT_CONTINUOUS) + "=IMU fault rej. cont., "
         + std::to_string(BIT_CMD_IMU_INVALID_DATA) + "=IMU invalid, "
