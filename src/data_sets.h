@@ -2691,7 +2691,7 @@ enum eBitCommand
     BIT_CMD_OFF                                 = (int)1,  //!< Stop built-in test
     BIT_CMD_FULL_STATIONARY                     = (int)2,  //!< (FULL) Comprehensive test.  Requires system be completely stationary without vibrations.
     BIT_CMD_BASIC_MOVING                        = (int)3,  //!< (BASIC) Ignores sensor output.  Can be run while moving.  This mode is automatically run after bootup.
-    BIT_CMD_FULL_STATIONARY_POST_CALIBRATION    = (int)4,  //!< (FULL POST CAL) Same as BIT_CMD_FULL_STATIONARY, but with the tighter limits a unit meets immediately after calibration.  Run only during manufacturing or after infield calibration (DID_INFIELD_CAL); at other times it may fail.
+    BIT_CMD_FULL_STATIONARY_POST_CALIBRATION    = (int)4,  //!< (FULL POST CAL) As BIT_CMD_FULL_STATIONARY, with the tighter limits a unit meets after calibration.  Intended only during manufacturing or immediately following infield calibration. (DID_INFIELD_CAL);
     BIT_CMD_RESERVED_2                          = (int)5,  //!< Reserved, unused
     BIT_CMD_IMU_REJECT                          = (int)6,  //!< IMU fault rejection test
     BIT_CMD_IMU_REJECT_CONTINUOUS               = (int)7,  //!< Continuous IMU fault rejection test without ending
