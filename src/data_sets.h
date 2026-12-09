@@ -2687,16 +2687,19 @@ typedef struct PACKED
 /** @brief Built-in Test (BIT): input command codes written to bit_t.command (DID_BIT) to select which self-test the IMX runs. BIT_CMD_BASIC_MOVING runs automatically after bootup; the others must be requested by the host. */
 enum eBitCommand
 {
-    BIT_CMD_NONE                            = (int)0,  //!< No command
-    BIT_CMD_OFF                             = (int)1,  //!< Stop built-in test
-    BIT_CMD_FULL_STATIONARY                 = (int)2,  //!< (FULL) Comprehensive test.  Requires system be completely stationary without vibrations.
-    BIT_CMD_BASIC_MOVING                    = (int)3,  //!< (BASIC) Ignores sensor output.  Can be run while moving.  This mode is automatically run after bootup.
-    BIT_CMD_FULL_STATIONARY_HIGH_ACCURACY   = (int)4,  //!< Same as BIT_CMD_FULL_STATIONARY but with higher requirements for accuracy.  In order to pass, this test may require the Infield Calibration (DID_INFIELD_CAL) to be run.
-    BIT_CMD_RESERVED_2                      = (int)5,  //!< Reserved, unused
-    BIT_CMD_IMU_REJECT                      = (int)6,  //!< IMU fault rejection test
-    BIT_CMD_IMU_REJECT_CONTINUOUS           = (int)7,  //!< Continuous IMU fault rejection test without ending
-    BIT_CMD_IMU_INVALID_DATA                = (int)8,  //!< IMU invalid data test
-    BIT_CMD_IMU_SATURATED_SENSOR            = (int)9,  //!< IMU saturated sensor test
+    BIT_CMD_NONE                                = (int)0,  //!< No command
+    BIT_CMD_OFF                                 = (int)1,  //!< Stop built-in test
+    BIT_CMD_FULL_STATIONARY                     = (int)2,  //!< (FULL) Comprehensive test.  Requires system be completely stationary without vibrations.
+    BIT_CMD_BASIC_MOVING                        = (int)3,  //!< (BASIC) Ignores sensor output.  Can be run while moving.  This mode is automatically run after bootup.
+    BIT_CMD_FULL_STATIONARY_POST_CALIBRATION    = (int)4,  //!< (FULL POST CAL) As BIT_CMD_FULL_STATIONARY, with the tighter limits a unit meets after calibration.  Intended only during manufacturing or immediately following infield calibration. (DID_INFIELD_CAL);
+    BIT_CMD_RESERVED_2                          = (int)5,  //!< Reserved, unused
+    BIT_CMD_IMU_REJECT                          = (int)6,  //!< IMU fault rejection test
+    BIT_CMD_IMU_REJECT_CONTINUOUS               = (int)7,  //!< Continuous IMU fault rejection test without ending
+    BIT_CMD_IMU_INVALID_DATA                    = (int)8,  //!< IMU invalid data test
+    BIT_CMD_IMU_SATURATED_SENSOR                = (int)9,  //!< IMU saturated sensor test
+
+    /** Deprecated name of BIT_CMD_FULL_STATIONARY_POST_CALIBRATION, kept so existing code compiles. */
+    BIT_CMD_FULL_STATIONARY_HIGH_ACCURACY   = BIT_CMD_FULL_STATIONARY_POST_CALIBRATION,
 };
 
 /** @brief Built-in Test (BIT): run-state of bit_t.state (DID_BIT). Transitions OFF -> RUNNING when a command is accepted, RUNNING -> FINISHING while results are computed, then FINISHING -> DONE once results (hdwBitStatus/calBitStatus) are valid. */
