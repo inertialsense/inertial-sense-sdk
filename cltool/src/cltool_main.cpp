@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -9,6 +9,13 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * @file cltool_main.cpp
+ * @brief Entry point of the cltool command-line application: parses options, connects to the device(s) and optional correction source, and runs the main update/display loop.
+ *
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 /*
 *  main.cpp
@@ -1679,6 +1686,11 @@ static int cltool_dataStreaming()
                 cltoolAnnotateRelayPorts(inertialSenseInterface);
 
                 if (g_correctionInput && (g_correctionInput->step() < 0)) {
+                    // The NTRIP service cannot report a refusal from its constructor, so the reason (rejected
+                    // credentials, unknown mount point) is only available here, once the service has given up.
+                    if (auto ntrip = std::dynamic_pointer_cast<NtripCorrectionService>(g_correctionInput)) {
+                        if (!ntrip->getLastResultString().empty()) cerr << "NTRIP: " << ntrip->getLastResultString() << endl;
+                    }
                     exitCode = EXIT_CODE_DEVICE_DISCONNECTED;
                     break;
                 }

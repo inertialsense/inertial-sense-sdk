@@ -14,6 +14,17 @@
 
 #include "NtripCorrectionService.h"
 
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cstring>
+#include <thread>
+#endif
+
 typedef NtripCorrectionService Ntrip;
 
 /** No Content-Length was sent; a live correction stream never carries one. */
@@ -161,3 +172,97 @@ TEST(NtripResponse, UnknownReplyIsTruncatedInTheMessage) {
               Ntrip::classifyResponse(flood, "", NO_LENGTH, message));
     EXPECT_LT(message.length(), 200u);
 }
+
+#if !defined(_WIN32)
+
+namespace {
+
+/** A one-shot caster on the loopback interface: reads the mount-point request, answers with a fixed reply, then closes. */
+class CannedReplyCaster {
+   public:
+    /**
+     * Binds an ephemeral loopback port and starts serving a single client.
+     * @param reply the exact bytes to send in answer to the mount-point request
+     */
+    explicit CannedReplyCaster(const std::string& reply) : reply_(reply) {
+        listener_ = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in addr = {};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        bind(listener_, (sockaddr*)&addr, sizeof(addr));
+        listen(listener_, 1);
+        socklen_t len = sizeof(addr);
+        getsockname(listener_, (sockaddr*)&addr, &len);
+        port_ = ntohs(addr.sin_port);
+        thread_ = std::thread([this] { run(); });
+    }
+
+    /** Waits for the serving thread to finish, then closes the listener. */
+    ~CannedReplyCaster() {
+        if (thread_.joinable()) thread_.join();
+        close(listener_);
+    }
+
+    /** @return the URL of this caster, carrying a user name and a password for mount point "MOUNT" */
+    std::string url() const { return "ntrip://alice:hunter2secret@127.0.0.1:" + std::to_string(port_) + "/MOUNT"; }
+
+   private:
+    /** Serves one client: waits for the end of its request head, replies, and closes. */
+    void run() {
+        pollfd pfd = {listener_, POLLIN, 0};
+        if (poll(&pfd, 1, 3000) != 1) return;
+        const int client = accept(listener_, nullptr, nullptr);
+        if (client < 0) return;
+        std::string req;
+        char buf[256];
+        while (req.find("\r\n\r\n") == std::string::npos) {
+            const ssize_t n = recv(client, buf, sizeof(buf), 0);
+            if (n <= 0) break;
+            req.append(buf, (size_t)n);
+        }
+        send(client, reply_.data(), reply_.size(), MSG_NOSIGNAL);
+        close(client);
+    }
+
+    std::string reply_;   //!< the bytes sent in answer to the mount-point request
+    int listener_ = -1;   //!< the listening socket
+    uint16_t port_ = 0;   //!< the ephemeral loopback port the listener is bound to
+    std::thread thread_;  //!< serves the single client
+};
+
+}  // namespace
+
+/**
+ * A caster that refuses our credentials must leave the service not connected, with the reason on the
+ * service. cltool and EvalTool build the service from a URL and can only learn the outcome by asking it
+ * afterwards, since the constructor cannot report failure.
+ */
+TEST(NtripConnect, RejectedCredentialsLeaveTheServiceUnconnectedWithAReason) {
+    CannedReplyCaster caster("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+    NtripCorrectionService ntrip(caster.url());
+
+    EXPECT_EQ(Ntrip::NTRIP_RESULT_UNAUTHORIZED, ntrip.getLastResult());
+    EXPECT_FALSE(ntrip.isConnected());
+    EXPECT_NE(std::string::npos, ntrip.getLastResultString().find("401")) << ntrip.getLastResultString();
+}
+
+/** The result text is put straight on screen by callers, so it must never carry the URL's credentials. */
+TEST(NtripConnect, TheReasonNeverContainsTheCredentialsInTheUrl) {
+    const char* replies[] = {
+        "HTTP/1.1 401 Unauthorized\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: gnss/sourcetable\r\nContent-Length: 20\r\n\r\nENDSOURCETABLE\r\n",
+        "ERROR - Bad Password\r\n\r\n",
+        "HTTP/1.1 503 Service Unavailable\r\n\r\n",
+        "nonsense\r\n\r\n",
+    };
+    for (const char* reply : replies) {
+        CannedReplyCaster caster(reply);
+        NtripCorrectionService ntrip(caster.url());
+
+        EXPECT_NE(Ntrip::NTRIP_RESULT_OK, ntrip.getLastResult()) << reply;
+        EXPECT_EQ(std::string::npos, ntrip.getLastResultString().find("hunter2secret")) << reply;
+        EXPECT_EQ(std::string::npos, ntrip.getLastResultString().find("alice")) << reply;
+    }
+}
+
+#endif
