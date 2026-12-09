@@ -1,6 +1,19 @@
-//
-// Created by kylemallory on 8/18/23.
-//
+/**
+ * @file ISFirmwareUpdater.cpp
+ * @brief Implements the high-level firmware update orchestration declared in ISFirmwareUpdater.h, including the
+ *        shared watch that finds an updating device again when it returns on a new port after a reset.
+ *
+ * An update drives a device through one or more resets, and the device may come back on a different port. The
+ * updater steps its device-specific implementation (ISBFirmwareUpdater or ISDFUFirmwareUpdater) and re-discovers
+ * the device whenever its port is lost.
+ *
+ * Applications such as the EvalTool discover new ports but not new devices, so a single process-wide watch
+ * probes each new port on behalf of every updater at once. The cost of a new port therefore does not grow with the
+ * number of devices being updated.
+ *
+ * @author Kyle Mallory on 8/18/23.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include "ISDevice.h"
 #include "ISFirmwareUpdater.h"
@@ -9,6 +22,8 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
+#include <mutex>
 
 // Forward declarations for static helpers used throughout this file
 static bool icontains(const std::string& haystack, const std::string& needle);
@@ -21,61 +36,125 @@ static update_policy_e parsePolicyString(const std::string& str);
     if (pfnStatus_cb) { pfnStatus_cb(std::make_any<ISFirmwareUpdater*>(this), log_level, __VA_ARGS__); }    \
 } while (0)
 
+namespace {
 
+/**
+ * Finds updating devices again when they return on a new port after a reset.
+ *
+ * A device being updated normally resets at least once, and the application that owns it does not discover new
+ * devices, only new ports. So while any update is running, one process-wide PortManager listener probes each new
+ * port for a returning device. Every updater registers the identity of its device here and the single listener
+ * serves all of them, so the cost of a new port does not depend on how many devices are being updated.
+ */
+class ReturnWatch : public std::enable_shared_from_this<ReturnWatch> {
+   public:
+    /**
+     * Registers a device whose return should be watched for.
+     * @param hdwId the hardware identity of the device, as ENCODE_DEV_INFO_TO_HDW_ID() encodes it (type, major and minor, no serial number)
+     * @param serialNumber the serial number of the device
+     * @return a token that stops watching for this device when it is released
+     */
+    static std::shared_ptr<void> watch(uint16_t hdwId, uint32_t serialNumber) {
+        static std::shared_ptr<ReturnWatch> instance = std::make_shared<ReturnWatch>();
+        return instance->add(hdwId, serialNumber);
+    }
+
+   private:
+    /** Identity of one device being watched for. */
+    struct Target {
+        uint64_t id;            //!< unique per registration, so the token can remove exactly its own entry
+        uint16_t hdwId;         //!< hardware class of the device
+        uint32_t serialNumber;  //!< serial number of the device
+    };
+
+    /**
+     * Adds a target, installing the shared listener if this is the first one.
+     * @param hdwId the hardware identity of the device
+     * @param serialNumber the serial number of the device
+     * @return a token whose release removes the target, and the shared listener once no target is left
+     */
+    std::shared_ptr<void> add(uint16_t hdwId, uint32_t serialNumber) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const uint64_t id = nextId_++;
+        targets_.push_back({id, hdwId, serialNumber});
+        if (!listener_) {
+            auto self = shared_from_this();
+            listener_ = PortManager::getInstance().addPortListener([self](PortManager::port_event_e event, uint16_t, std::string, port_handle_t port, PortFactory&) {
+                if (event == PortManager::PORT_ADDED) self->onPortAdded(port);
+            });
+        }
+        auto self = shared_from_this();
+        return std::shared_ptr<void>(nullptr, [self, id](void*) { self->remove(id); });
+    }
+
+    /**
+     * Removes a target, and the shared listener when it was the last one.
+     * @param id the id the target was registered under
+     */
+    void remove(uint64_t id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        targets_.erase(std::remove_if(targets_.begin(), targets_.end(), [id](const Target& t) { return t.id == id; }), targets_.end());
+        if (targets_.empty() && listener_) {
+            PortManager::getInstance().removePortListener(listener_);
+            listener_.reset();
+        }
+    }
+
+    /**
+     * Probes a newly added port once, for every device being watched for.
+     *
+     * The probe blocks inside port-event dispatch, so it is short, and it runs once per hardware class being
+     * updated rather than once per device. A port that already belongs to a device is left alone: it is not a
+     * returning module, and probing it would clear that device's cached identity. The port is never closed on a
+     * miss, because closing a port that has just returned is expensive to undo on a relayed transport. A module
+     * that is not answering yet is found by ISFirmwareUpdater::step(), which retries every port without a device.
+     * @param port the port that was added
+     */
+    void onPortAdded(port_handle_t port) {
+        std::vector<uint16_t> hdwIds;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            for (const Target& t : targets_) {
+                if (std::find(hdwIds.begin(), hdwIds.end(), t.hdwId) == hdwIds.end()) hdwIds.push_back(t.hdwId);
+            }
+        }
+        if (hdwIds.empty()) return;
+
+        DeviceManager& deviceManager = DeviceManager::getInstance();
+        if (deviceManager.getDevice(port)) return;
+
+        for (uint16_t hdwId : hdwIds) {
+            if (deviceManager.discoverDevice(port, hdwId, PROBE_TIMEOUT_MS, DISCOVERY_OPTIONS)) {
+                device_handle_t found = deviceManager.getDevice(port);
+                log_debug(IS_LOG_FWUPDATE, "Discovered device [%s] while performing Firmware Updates.", found ? found->getDescription().c_str() : portName(port));
+                return;
+            }
+        }
+        log_debug(IS_LOG_FWUPDATE, "Discovered new port [%s] while performing Firmware Updates, but couldn't associate an ISDevice yet; leaving it open for step() to retry.", portName(port));
+    }
+
+    static constexpr uint32_t PROBE_TIMEOUT_MS = 500;  //!< how long one probe may block port-event dispatch
+    static constexpr uint32_t DISCOVERY_OPTIONS = 0;   //!< no DeviceManager::DISCOVERY__* options: the port is left open on a miss
+
+    std::mutex mutex_;                              //!< guards targets_, nextId_ and listener_
+    std::vector<Target> targets_;                   //!< the devices being watched for
+    uint64_t nextId_ = 1;                           //!< the id the next registration receives
+    PortManager::port_listener_handle_t listener_;  //!< the shared listener; set while targets_ is not empty
+};
+
+}  // namespace
+
+/**
+ * Creates an updater for a device, and starts watching for that device to return on a new port after a reset.
+ * @param device handle to the device to be updated, or null for an updater that is not tied to a managed device
+ * @param state the shared state object this updater reports progress and status into
+ */
 ISFirmwareUpdater::ISFirmwareUpdater(device_handle_t device, ISFwUpdateState& state) : FirmwareUpdateHost(), device(device), updateState(state) {
     if (device) {
         port = device->port;
         devInfo = &device->devInfo;
 
-        // At some point during the upgrade, we'll likely reset the device and we need to watch for the device to come back. But the EvalTool normally doesn't discovery
-        // new devices (only new ports). So, let's use the PortManagers::port_listener mechanism to detect when new ports are discover, only during the Firmware Update
-        // operation.  When new ports are found, we'll attempt to discover a device on only those specific ports. We MUST keep the handle to the listener, so we can
-        // release it when we're done, otherwise this could get called even after the function is out of scope, which would be BAD. Don't forget to release it at the bottom!
-
-        // NOTE: its possible that the device may enumerate its port in the OS before the device is ready to respond to queries (though not likely). As a result, it's
-        // possible that if the discoverDevice()'s timeout parameter is too low, we might miss the device - but too long, and its will block other pending ports/events.
-        // We might consider a mechanism that records the new ports, and then continues to check them outside of the listener event.
-        // Gate on the hardware identity of the device being updated. Note this is only type+major+minor
-        // (e.g. "IMX-5.0") -- ENCODE_DEV_INFO_TO_HDW_ID carries no serial number -- so it narrows to the
-        // device's CLASS, not to the device itself. That is a weak gate on a bench of identical parts, but
-        // it is a great deal stronger than none.
-        uint16_t targetHdwId = ENCODE_DEV_INFO_TO_HDW_ID(device->devInfo);
-
-        portListenerHdl = PortManager::getInstance().addPortListener(
-                [targetHdwId](PortManager::port_event_e event, uint16_t portType, std::string portName, port_handle_t port, PortFactory& portFactory) {
-                    if (event != PortManager::PORT_ADDED)
-                        return;
-
-                    // This is only the fast path. A device returning from a reboot may not answer yet, so a miss
-                    // here is expected rather than fatal -- step()'s once-per-second re-discovery retries every
-                    // port that still has no device associated. Two rules matter:
-                    //
-                    //  - Filter on targetHdwId, NOT IS_HARDWARE_ANY. This callback fires for every port the
-                    //    system adds, not only the one being updated, and DISCOVERY__FORCE_REVALIDATION below
-                    //    first zeroes hdwRunState/firmwareVer on whichever device currently holds that port
-                    //    name. With a wildcard filter, an unrelated device arriving on a recycled port name
-                    //    would both wipe the incumbent's state AND be associated in its place: the kernel
-                    //    reuses freed /dev/ttyACM numbers, and across a multi-device reboot devices demonstrably
-                    //    come back on each other's node numbers. The filter cannot prevent the wipe, but it
-                    //    does stop a foreign device taking over the association.
-                    //  - Never close the port on a miss (neither explicitly nor via CLOSE_PORT_ON_FAILURE). We
-                    //    did not open it, and closing a port that just came back is actively harmful wherever a
-                    //    close is expensive to undo: on a relayed TCP port it surrenders the bridgeboard device
-                    //    slot, turning a sub-second retry into a full re-advertise/connect/validate cycle of
-                    //    tens of seconds -- past the 20 s fwUpdate no-traffic timeout, so the session dies
-                    //    waiting for a device that is already back. On USB a close is nearly free.
-                    //
-                    // Keep the timeout short: this blocking I/O runs INSIDE the port-event callback, so a
-                    // longer wait multiplied by many devices returning at once stalls event delivery for all
-                    // of them.
-                    if (DeviceManager::getInstance().discoverDevice(port, targetHdwId, 500, DeviceManager::DISCOVERY__FORCE_REVALIDATION)) {
-                        device_handle_t found = DeviceManager::getInstance().getDevice(port);
-                        log_debug(IS_LOG_FWUPDATE, "Discovered device [%s] while performing Firmware Updates.", found ? found->getDescription().c_str() : portName.c_str());
-                    } else {
-                        log_debug(IS_LOG_FWUPDATE, "Discovered new port [%s] while performing Firmware Updates, but couldn't associate an ISDevice yet; leaving it open for step() to retry.", portName.c_str());
-                    }
-                }
-        );
+        returnWatch = ReturnWatch::watch(ENCODE_DEV_INFO_TO_HDW_ID(device->devInfo), device->devInfo.serialNumber);
     }
 }
 
