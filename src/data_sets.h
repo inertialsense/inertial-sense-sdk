@@ -196,12 +196,13 @@ typedef uint32_t eDataIDs;
 #define DID_EXT_AIDING_HEADING          (eDataIDs)110   /**< (ext_aiding_heading_t) External aiding heading observation, input to the INS/EKF */
 #define DID_EXT_AIDING_ATTITUDE         (eDataIDs)111   /**< (ext_aiding_attitude_t) External aiding attitude observation, input to the INS/EKF */
 #define DID_EXT_IMU                     (eDataIDs)112   /**< (imu_t) External IMU (gyro/accel) input. Not currently fused by the INS/EKF; reserved for a future consistency-check or blended time-update path. */
-#define DID_EXT_AIDING_PIMU             (eDataIDs)114   /**< (pimu_t) External preintegrated IMU input. NOT IMPLEMENTED: accepted but not used by the INS/EKF. Reserved until a customer requires it. */
+#define DID_EXT_AIDING_PIMU             (eDataIDs)113   /**< (pimu_t) External preintegrated IMU input. NOT IMPLEMENTED: accepted but not used by the INS/EKF. Reserved until a customer requires it. */
 // RESERVED: a future consolidated external-aiding message (DID + sub-ID + SID-dependent payload,
 // covering position/velocity/speed/heading/attitude/IMU/config with full covariance) was proposed
 // under SN-7740. The flat DIDs above are the initial subset; see SN-7740 before adding more.
 
-#define DID_MAG_CAL_COVERAGE            (eDataIDs)113   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
+// DIDs 114 and 115 are unassigned, kept free for further external aiding DIDs.
+#define DID_MAG_CAL_COVERAGE            (eDataIDs)116   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
 
 #define DID_GNSS1_STATUS                (eDataIDs)117 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
 #define DID_GNSS2_STATUS                (eDataIDs)118 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */

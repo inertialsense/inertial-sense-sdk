@@ -3017,10 +3017,10 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "DID_EXT_AIDING_HEADING",           // 110
     "DID_EXT_AIDING_ATTITUDE",          // 111
     "DID_EXT_IMU",                      // 112
-    "DID_MAG_CAL_COVERAGE",             // 113
-    "DID_EXT_AIDING_PIMU",              // 114
+    "DID_EXT_AIDING_PIMU",              // 113
+    "UNUSED_114",                       // 114
     "UNUSED_115",                       // 115
-    "UNUSED_116",                       // 116
+    "DID_MAG_CAL_COVERAGE",             // 116
     "DID_GNSS1_STATUS",                 // 117
     "DID_GNSS2_STATUS",                 // 118
     "DID_EVENT",                        // 119

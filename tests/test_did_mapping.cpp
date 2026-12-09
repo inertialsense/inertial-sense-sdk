@@ -368,7 +368,7 @@ TEST(DidMappingTest, ConversionFactorAppliedOnRender) {
 // SN-8494: DID_EXT_AIDING_PIMU is a stub that carries a pimu_t. Its number, name and size are part of the
 // contract that hosts and firmware build against, so a renumbering or a lost name table entry must fail here.
 TEST(DidMappingTest, ExtAidingPimuHasItsNumberNameAndPimuSize) {
-    EXPECT_EQ(static_cast<int>(DID_EXT_AIDING_PIMU), 114);
+    EXPECT_EQ(static_cast<int>(DID_EXT_AIDING_PIMU), 113);
     EXPECT_LT(static_cast<int>(DID_EXT_AIDING_PIMU), static_cast<int>(DID_COUNT));
     EXPECT_STREQ(cISDataMappings::DataName(DID_EXT_AIDING_PIMU), "DID_EXT_AIDING_PIMU");
     EXPECT_EQ(cISDataMappings::DataSize(DID_EXT_AIDING_PIMU), sizeof(pimu_t));
@@ -393,7 +393,7 @@ TEST(DidMappingTest, ExtAidingPimuMapMatchesThePimuMap) {
     EXPECT_EQ(ext->at("time").offset, static_cast<uint32_t>(offsetof(pimu_t, time)));
 }
 
-// pimu_t starts with a double, which byte-order conversion must flip. DID 114 has to list it the way DID_PIMU does.
+// pimu_t starts with a double, which byte-order conversion must flip. DID 113 has to list it the way DID_PIMU does.
 TEST(DidMappingTest, ExtAidingPimuTimeIsFlippedLikePimu) {
     uint16_t extLength = 0, refLength = 0;
     const uint16_t* ext = getDoubleOffsets(DID_EXT_AIDING_PIMU, &extLength);
