@@ -3018,8 +3018,8 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "DID_EXT_AIDING_ATTITUDE",          // 111
     "DID_EXT_IMU",                      // 112
     "DID_MAG_CAL_COVERAGE",             // 113
-    "UNUSED_114",                       // 114
-    "UNUSED_115",                       // 115
+    "DID_CAL_TEMP_COMP_ACC_HG",         // 114
+    "DID_CAL_MOTION_ACC_HG",            // 115
     "UNUSED_116",                       // 116
     "DID_GNSS1_STATUS",                 // 117
     "DID_GNSS2_STATUS",                 // 118
@@ -3185,6 +3185,8 @@ cISDataMappings::cISDataMappings()
     PopulateMapSensorMCalGyrGroup(   m_data_set, DID_CAL_MOTION_GYR);
     PopulateMapSensorMCalAccGroup(   m_data_set, DID_CAL_MOTION_ACC);
     PopulateMapSensorMCalMagGroup(   m_data_set, DID_CAL_MOTION_MAG);
+    PopulateMapSensorTCalAccGroup(   m_data_set, DID_CAL_TEMP_COMP_ACC_HG);
+    PopulateMapSensorMCalAccGroup(   m_data_set, DID_CAL_MOTION_ACC_HG);
     PopulateMapSensorCompensation(   m_data_set, DID_SCOMP);
 
     // This must come last
@@ -3366,6 +3368,8 @@ uint32_t cISDataMappings::DefaultPeriodMultiple(uint32_t did)
     case DID_CAL_MOTION_GYR:
     case DID_CAL_MOTION_ACC:
     case DID_CAL_MOTION_MAG:
+    case DID_CAL_TEMP_COMP_ACC_HG:
+    case DID_CAL_MOTION_ACC_HG:
     case DID_RTOS_INFO:
     case DID_SYS_CMD:
     case DID_NMEA_BCAST_PERIOD:
