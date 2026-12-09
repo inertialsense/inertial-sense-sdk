@@ -5,7 +5,7 @@
  * Also includes a few unit tests for testing utils::*
  *
  * @author Kyle Mallory on 1/18/24.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <string>
@@ -454,4 +454,108 @@ TEST(test_utils, globToRegex_escapes_regex_metacharacters) {
     std::regex re(utils::globToRegex("a+b(c)"));
     EXPECT_TRUE(std::regex_match(std::string("a+b(c)"), re));
     EXPECT_FALSE(std::regex_match(std::string("aab"), re));   // '+' must not act as a quantifier
+}
+
+// ---------------------------------------------------------------------------------------------
+// compareFirmwareVersions()
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+/**
+ * Builds a dev_info_t holding only a firmware version.
+ * @param major firmwareVer[0]
+ * @param minor firmwareVer[1]
+ * @param patch firmwareVer[2]
+ * @param build firmwareVer[3]
+ * @return the populated dev_info_t
+ */
+dev_info_t makeFw(uint8_t major, uint8_t minor, uint8_t patch, uint8_t build = 0) {
+    dev_info_t d = {};
+    d.firmwareVer[0] = major;
+    d.firmwareVer[1] = minor;
+    d.firmwareVer[2] = patch;
+    d.firmwareVer[3] = build;
+    return d;
+}
+}
+
+/**
+ * Checks that lo orders strictly before hi, whichever field differs: compare(lo, hi) is negative and compare(hi, lo) positive.
+ * @param lo the dev_info_t holding the lower version
+ * @param hi the dev_info_t holding the higher version
+ */
+static void expectOrdered(const dev_info_t& lo, const dev_info_t& hi) {
+    EXPECT_LT(utils::compareFirmwareVersions(lo, hi, utils::DV_BIT_FIRMWARE_VER), 0);
+    EXPECT_GT(utils::compareFirmwareVersions(hi, lo, utils::DV_BIT_FIRMWARE_VER), 0);
+    EXPECT_LT(utils::compareFirmwareVersions(lo, hi), 0);
+    EXPECT_GT(utils::compareFirmwareVersions(hi, lo), 0);
+}
+
+TEST(test_utils, compareFirmwareVersions_equal_is_zero) {
+    dev_info_t a = makeFw(3, 2, 1, 7);
+    EXPECT_EQ(utils::compareFirmwareVersions(a, a, utils::DV_BIT_FIRMWARE_VER), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(a, makeFw(3, 2, 1, 7), utils::DV_BIT_FIRMWARE_VER), 0);
+}
+
+TEST(test_utils, compareFirmwareVersions_major_minor_patch_build_ordering) {
+    expectOrdered(makeFw(2, 9, 0), makeFw(3, 0, 0));      // major
+    expectOrdered(makeFw(3, 1, 0), makeFw(3, 2, 0));      // minor
+    expectOrdered(makeFw(3, 2, 0), makeFw(3, 2, 1));      // patch
+    expectOrdered(makeFw(3, 2, 1, 5), makeFw(3, 2, 1, 6)); // build number (firmwareVer[3])
+}
+
+TEST(test_utils, compareFirmwareVersions_higher_field_wins_over_lower_fields) {
+    // A lower minor/patch is older even when a lower-order field is higher.
+    expectOrdered(makeFw(3, 1, 0, 146), makeFw(3, 2, 0, 100));
+    expectOrdered(makeFw(3, 2, 0, 200), makeFw(3, 2, 1, 0));
+    expectOrdered(makeFw(2, 255, 255, 255), makeFw(3, 0, 0, 0));
+    expectOrdered(makeFw(3, 1, 255, 255), makeFw(3, 2, 0, 0));
+}
+
+TEST(test_utils, compareFirmwareVersions_swapping_arguments_flips_sign) {
+    for (uint8_t i = 0; i < 4; i++) {
+        dev_info_t a = makeFw(3, 2, 1, 7);
+        dev_info_t b = a;
+        b.firmwareVer[i] = (uint8_t)(b.firmwareVer[i] + 1);
+        int64_t ab = utils::compareFirmwareVersions(a, b);
+        int64_t ba = utils::compareFirmwareVersions(b, a);
+        EXPECT_LT(ab, 0) << "field " << (int)i;
+        EXPECT_GT(ba, 0) << "field " << (int)i;
+    }
+}
+
+TEST(test_utils, compareFirmwareVersions_buildKey_and_datetime) {
+    dev_info_t a = makeFw(3, 2, 0), b = makeFw(3, 2, 0);
+    a.buildNumber = 100; b.buildNumber = 101;
+    EXPECT_LT(utils::compareFirmwareVersions(a, b), 0);
+    EXPECT_GT(utils::compareFirmwareVersions(b, a), 0);
+    // buildNumber is ignored if the caller did not select it
+    EXPECT_EQ(utils::compareFirmwareVersions(a, b, utils::DV_BIT_FIRMWARE_VER), 0);
+    // a difference larger than 8 bits must not be truncated away
+    a.buildNumber = 0; b.buildNumber = 256;
+    EXPECT_LT(utils::compareFirmwareVersions(a, b, utils::DV_BIT_BUILD_KEY), 0);
+
+    dev_info_t c = makeFw(3, 2, 0), d = makeFw(3, 2, 0);
+    c.buildYear = 25; c.buildMonth = 12; c.buildDay = 1;
+    d = c;
+    d.buildYear = 26;
+    EXPECT_LT(utils::compareFirmwareVersions(c, d, utils::DV_BIT_BUILD_DATE | utils::DV_BIT_BUILD_TIME), 0);
+    EXPECT_GT(utils::compareFirmwareVersions(d, c, utils::DV_BIT_BUILD_DATE | utils::DV_BIT_BUILD_TIME), 0);
+}
+
+/** Versions parsed from strings, as ISFirmwareUpdater does for the image and the device. */
+TEST(test_utils, compareFirmwareVersions_parsed_versions_if_newer) {
+    auto cmp = [](const char* image, const char* device) {
+        dev_info_t img = {}, dev = {};
+        uint16_t parsed = utils::devInfoFromString(image, img);
+        utils::devInfoFromString(device, dev);
+        return utils::compareFirmwareVersions(img, dev, parsed);
+    };
+    EXPECT_GT(cmp("v3.3.0", "v3.2.0"), 0);   // newer: install
+    EXPECT_EQ(cmp("v3.2.0", "v3.2.0"), 0);   // equal: skip
+    EXPECT_LE(cmp("v3.1.0", "v3.2.0"), 0);   // older minor: skip
+    EXPECT_LE(cmp("v3.2.0", "v3.2.1"), 0);   // older patch: skip
+    EXPECT_LE(cmp("v2.9.0", "v3.0.0"), 0);   // older major: skip
+    EXPECT_LT(cmp("v3.1.0", "v3.2.0"), 0);
+    EXPECT_GT(cmp("v3.2.0", "v3.1.0"), 0);
 }

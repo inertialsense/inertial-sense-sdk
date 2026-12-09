@@ -3,7 +3,7 @@
  * @brief ${BRIEF_DESC}
  *
  * @author Kyle Mallory on 3/4/25.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include <algorithm>
@@ -810,8 +810,12 @@ std::vector<device_handle_t> DeviceManager::selectByHdwId(const uint16_t hdwId) 
 }
 
 /**
- * @returns a map of devices (key) which can be upgraded with the firmware image version (value) to
- *  which it can be upgraded to.
+ * Finds the connected devices for which firmwarePath holds a newer compatible firmware image. An
+ * image is only selected for a device if its version is strictly greater than the version the device
+ * is running; no other update policy (such as a forced update) is considered here.
+ * @param firmwarePath the directory searched (recursively) for firmware image files
+ * @return a list of (device, image path) pairs, one per upgradable device, holding the newest
+ *  compatible image for that device
  */
 std::vector<std::pair<device_handle_t, std::string>> DeviceManager::getUpgradableDevices(const std::string& firmwarePath) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
@@ -822,8 +826,14 @@ std::vector<std::pair<device_handle_t, std::string>> DeviceManager::getUpgradabl
     ISFileManager::GetAllFilesInDirectory(firmwarePath, true, "", fwImageFiles);
 
     // build a map of devInfo to files; we want to use a custom sorted map, where the map is ordered by version info
-    using cmpFn_t = int64_t(*)(const dev_info_t&, const dev_info_t&);
-    std::map<uint16_t, std::map<dev_info_t, std::string, cmpFn_t>> fwImages;
+    // Orders images newest-first. std::map requires a strict weak ordering (a bool "a before b"), so
+    // the signed result of compareFirmwareVersions() must be reduced to a bool, not used directly.
+    struct newestFirst_t {
+        bool operator()(const dev_info_t& a, const dev_info_t& b) const {
+            return utils::compareFirmwareVersions(a, b) > 0;
+        }
+    };
+    std::map<uint16_t, std::map<dev_info_t, std::string, newestFirst_t>> fwImages;
 
     for (auto imgPath : fwImageFiles) {
         std::string imgDir, imgFile, imgExt;
@@ -832,8 +842,6 @@ std::vector<std::pair<device_handle_t, std::string>> DeviceManager::getUpgradabl
         printf("Evaluating %s\n", imgFile.c_str());
         if (utils::devInfoFromString(imgFile, tmpDevInfo)) {
             auto hdwId = ENCODE_DEV_INFO_TO_HDW_ID(tmpDevInfo);
-            if (fwImages.find(hdwId) != fwImages.end())
-                fwImages[hdwId] = std::map<dev_info_t, std::string, cmpFn_t>(static_cast<cmpFn_t>(&utils::compareFirmwareVersions));
             fwImages[hdwId][tmpDevInfo] = imgPath;
         }
     }
@@ -845,8 +853,8 @@ std::vector<std::pair<device_handle_t, std::string>> DeviceManager::getUpgradabl
                 // check if the img version is newer than the device's version
                 const dev_info_t& deviceVersion = (const dev_info_t&)device->devInfo;
                 const dev_info_t& imageVersion = (const dev_info_t&)img.first;
-                // returns true if imageVersion is greater than deviceVersion
-                if (utils::compareFirmwareVersions(imageVersion, deviceVersion)) {
+                // only select the image if imageVersion is strictly greater than deviceVersion
+                if (utils::compareFirmwareVersions(imageVersion, deviceVersion) > 0) {
                     results.push_back(std::make_pair(device, img.second));
                     break;
                 }
