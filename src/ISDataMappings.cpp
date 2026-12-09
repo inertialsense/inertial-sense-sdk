@@ -3018,7 +3018,7 @@ const char* const cISDataMappings::m_dataIdNames[] =
     "DID_EXT_AIDING_ATTITUDE",          // 111
     "DID_EXT_IMU",                      // 112
     "DID_MAG_CAL_COVERAGE",             // 113
-    "UNUSED_114",                       // 114
+    "DID_EXT_AIDING_PIMU",              // 114
     "UNUSED_115",                       // 115
     "UNUSED_116",                       // 116
     "DID_GNSS1_STATUS",                 // 117
@@ -3092,6 +3092,7 @@ cISDataMappings::cISDataMappings()
     PopulateMapExtAidingHeading(m_data_set, DID_EXT_AIDING_HEADING);
     PopulateMapExtAidingAttitude(m_data_set, DID_EXT_AIDING_ATTITUDE);
     PopulateMapImu(m_data_set, DID_EXT_IMU, "External IMU.");
+    PopulateMapPimu(m_data_set, DID_EXT_AIDING_PIMU, "External preintegrated IMU. Not implemented: the INS/EKF does not use it.");
 
     PopulateMapGnssPos(m_data_set, DID_GNSS1_RTK_POS);
     PopulateMapGnssRtkRel(m_data_set, DID_GNSS1_RTK_POS_REL);

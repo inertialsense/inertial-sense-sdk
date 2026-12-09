@@ -387,7 +387,7 @@ uint16_t* getDoubleOffsets(eDataIDs dataId, uint16_t* offsetsLength)
         0,                      // 111: DID_EXT_AIDING_ATTITUDE
         0,                      // 112: DID_EXT_IMU
         0,                      // 113:
-        0,                      // 114:
+        offsetsOnlyTimeFirst,   // 114: DID_EXT_AIDING_PIMU
         0,                      // 115:
         0,                      // 116:
         0,                      // 117:
@@ -577,7 +577,7 @@ uint16_t* getStringOffsetsLengths(eDataIDs dataId, uint16_t* offsetsLength)
         0,                      // 111: DID_EXT_AIDING_ATTITUDE
         0,                      // 112: DID_EXT_IMU
         0,                      // 113:
-        0,                      // 114:
+        0,                      // 114: DID_EXT_AIDING_PIMU
         0,                      // 115:
         0,                      // 116:
         0,                      // 117:

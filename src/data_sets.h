@@ -196,6 +196,7 @@ typedef uint32_t eDataIDs;
 #define DID_EXT_AIDING_HEADING          (eDataIDs)110   /**< (ext_aiding_heading_t) External aiding heading observation, input to the INS/EKF */
 #define DID_EXT_AIDING_ATTITUDE         (eDataIDs)111   /**< (ext_aiding_attitude_t) External aiding attitude observation, input to the INS/EKF */
 #define DID_EXT_IMU                     (eDataIDs)112   /**< (imu_t) External IMU (gyro/accel) input. Not currently fused by the INS/EKF; reserved for a future consistency-check or blended time-update path. */
+#define DID_EXT_AIDING_PIMU             (eDataIDs)114   /**< (pimu_t) External preintegrated IMU input. NOT IMPLEMENTED: stored only, not used by the INS/EKF. Reserved until a customer requires it. */
 // RESERVED: a future consolidated external-aiding message (DID + sub-ID + SID-dependent payload,
 // covering position/velocity/speed/heading/attitude/IMU/config with full covariance) was proposed
 // under SN-7740. The flat DIDs above are the initial subset; see SN-7740 before adding more.
@@ -2036,8 +2037,8 @@ typedef struct PACKED
 #define RMC_BITS_EXT_AIDING_DIR_SPEED   0x0100000000000000
 #define RMC_BITS_EXT_AIDING_HEADING     0x0200000000000000
 #define RMC_BITS_EXT_AIDING_ATTITUDE    0x0400000000000000
-// NOTE: DID_EXT_IMU has no RMC bit - out of free bits below RMC_BITS_EVENT (RMC_BITS_MASK
-// excludes the top nibble, so bits 60+ aren't usable here). It is writable/pollable but not
+// NOTE: DID_EXT_IMU and DID_EXT_AIDING_PIMU have no RMC bit - out of free bits below RMC_BITS_EVENT (RMC_BITS_MASK
+// excludes the top nibble, so bits 60+ aren't usable here). They are writable/pollable but not
 // relayed for logging the way the other external aiding DIDs are. Free a bit here if that's needed.
 
 #define RMC_BITS_EVENT                  0x0800000000000000
@@ -5811,6 +5812,7 @@ typedef union PACKED
     ext_aiding_heading_t            extAidingHeading;  //!< DID_EXT_AIDING_HEADING
     ext_aiding_attitude_t           extAidingAttitude; //!< DID_EXT_AIDING_ATTITUDE
     imu_t                           extAidingImu;      //!< DID_EXT_IMU
+    pimu_t                          extAidingPimu;     //!< DID_EXT_AIDING_PIMU
     pos_measurement_t               posMeasurement; //!< DID_POSITION_MEASUREMENT
     pimu_t                          pImu;           //!< DID_PIMU / DID_REFERENCE_PIMU
     gnss_pos_t                      gnssPos;        //!< DID_GNSS1_POS / DID_GNSS2_POS / DID_GNSS1_RTK_POS / DID_GNSS1_RCVR_POS
