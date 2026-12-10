@@ -112,7 +112,7 @@ int main(int argc, char* argv[])
     {
         printf("Please pass the baudrate and the firmware file name to bootload as the only arguments\r\n");
         printf("usage: %s {Baudrate} {Firmware file}\r\n", argv[0]);
-        // In Visual Studio IDE, this can be done through "Project Properties -> Debugging -> Command Arguments: 921600 IS_uINS-3.hex"
+        // In Visual Studio IDE, this can be done through "Project Properties -> Debugging -> Command Arguments: 921600 IS_IMX-5.hex"
         return -1;
     }
 
