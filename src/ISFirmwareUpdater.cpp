@@ -104,27 +104,39 @@ class ReturnWatch : public std::enable_shared_from_this<ReturnWatch> {
      * Probes a newly added port once, for every device being watched for.
      *
      * The probe blocks inside port-event dispatch, so it is short, and it runs once per hardware class being
-     * updated rather than once per device. A port that already belongs to a device is left alone: it is not a
-     * returning module, and probing it would clear that device's cached identity. The port is never closed on a
-     * miss, because closing a port that has just returned is expensive to undo on a relayed transport. A module
-     * that is not answering yet is found by ISFirmwareUpdater::step(), which retries every port without a device.
+     * updated rather than once per device. A device that resets during its update can return on a port that
+     * already maps to that device, with the identity it had before the reset; that port is revalidated. A port
+     * that belongs to any other device is left alone, because revalidating it would clear that device's cached
+     * identity. The port is never closed on a miss, because closing a port that has just returned is expensive
+     * to undo on a relayed transport. A module that is not answering yet is found by ISFirmwareUpdater::step(),
+     * which retries every port without a device.
      * @param port the port that was added
      */
     void onPortAdded(port_handle_t port) {
-        std::vector<uint16_t> hdwIds;
+        std::vector<Target> targets;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            for (const Target& t : targets_) {
+            targets = targets_;
+        }
+        if (targets.empty()) return;
+
+        DeviceManager& deviceManager = DeviceManager::getInstance();
+        std::vector<uint16_t> hdwIds;
+        uint32_t options = DISCOVERY_OPTIONS;
+        if (device_handle_t incumbent = deviceManager.getDevice(port)) {
+            const uint16_t incumbentHdwId = ENCODE_DEV_INFO_TO_HDW_ID(incumbent->devInfo);
+            auto isUpdating = [&](const Target& t) { return (t.hdwId == incumbentHdwId) && (t.serialNumber == incumbent->devInfo.serialNumber); };
+            if (std::none_of(targets.begin(), targets.end(), isUpdating)) return;
+            hdwIds.push_back(incumbentHdwId);
+            options |= DeviceManager::DISCOVERY__FORCE_REVALIDATION;
+        } else {
+            for (const Target& t : targets) {
                 if (std::find(hdwIds.begin(), hdwIds.end(), t.hdwId) == hdwIds.end()) hdwIds.push_back(t.hdwId);
             }
         }
-        if (hdwIds.empty()) return;
-
-        DeviceManager& deviceManager = DeviceManager::getInstance();
-        if (deviceManager.getDevice(port)) return;
 
         for (uint16_t hdwId : hdwIds) {
-            if (deviceManager.discoverDevice(port, hdwId, PROBE_TIMEOUT_MS, DISCOVERY_OPTIONS)) {
+            if (deviceManager.discoverDevice(port, hdwId, PROBE_TIMEOUT_MS, options)) {
                 device_handle_t found = deviceManager.getDevice(port);
                 log_debug(IS_LOG_FWUPDATE, "Discovered device [%s] while performing Firmware Updates.", found ? found->getDescription().c_str() : portName(port));
                 return;
@@ -134,7 +146,7 @@ class ReturnWatch : public std::enable_shared_from_this<ReturnWatch> {
     }
 
     static constexpr uint32_t PROBE_TIMEOUT_MS = 500;  //!< how long one probe may block port-event dispatch
-    static constexpr uint32_t DISCOVERY_OPTIONS = 0;   //!< no DeviceManager::DISCOVERY__* options: the port is left open on a miss
+    static constexpr uint32_t DISCOVERY_OPTIONS = 0;   //!< base DeviceManager::DISCOVERY__* options: none, so the port is left open on a miss
 
     std::mutex mutex_;                              //!< guards targets_, nextId_ and listener_
     std::vector<Target> targets_;                   //!< the devices being watched for

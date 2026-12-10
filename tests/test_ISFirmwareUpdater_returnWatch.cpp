@@ -288,3 +288,32 @@ TEST_F(ReturnWatchTest, NewPortHeldByAnUnrelatedDeviceIsLeftAlone) {
 
     DeviceManager::getInstance().releaseDevice(unrelated);
 }
+
+// A device that resets during its update comes back on a port that already maps to that device, whose cached
+// identity is from before the reset. That port must be revalidated, or the updater never learns the device is back
+// and the update times out. Only a port held by some other device is left alone.
+TEST_F(ReturnWatchTest, NewPortHeldByTheUpdatingDeviceIsRevalidated) {
+    states.push_back(std::make_unique<ISFwUpdateState>());
+    dev_info_t info = makeImx5Info(FIRST_SERIAL);
+    info.protocolVer[0] = PROTOCOL_VERSION_CHAR0;  // hasDeviceInfo() needs a complete devInfo
+    info.hdwRunState = HDW_STATE_APP;
+    info.firmwareVer[0] = 2;
+
+    port_handle_t port = (port_handle_t)makeSilentPort();
+    auto updating = std::make_shared<ISDevice>(info, port);
+    ASSERT_TRUE(DeviceManager::getInstance().registerDevice(updating));
+    ASSERT_TRUE(updating->hasDeviceInfo());
+    updaters.push_back(std::make_unique<ISFirmwareUpdater>(updating, *states.back()));
+
+    portFactory.nextPort = port;
+    portFactory.present = {"returnwatch-A"};
+    PortManager::getInstance().discoverPorts();
+
+    // A port that already holds a device is revalidated through that device, not through a factory probe, and
+    // a forced revalidation first clears the identity cached from before the reset.
+    EXPECT_EQ(updating->devInfo.hdwRunState, HDW_STATE_UNKNOWN) << "the updating device's own port must be revalidated when it returns";
+    EXPECT_EQ(updating->devInfo.firmwareVer[0], 0);
+
+    updaters.clear();
+    DeviceManager::getInstance().releaseDevice(updating);
+}
