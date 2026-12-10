@@ -1,7 +1,7 @@
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -107,11 +107,12 @@ static void bootloaderStatusText(const std::any& obj, eLogLevel level, const cha
 
 int main(int argc, char* argv[])
 {
-    if (argc < 4 || argc > 5)
+    // Every connected serial port is scanned, so no port argument is taken.
+    if (argc != 3)
     {
-        printf("Please pass the com port, baudrate, firmware file name to bootload, and optionally bootloader file name as the only arguments\r\n");
-        printf("usage: %s {COMx} {Baudrate} {Firmware file} {Bootloader file (optional)}\r\n", argv[0]);
-        // In Visual Studio IDE, this can be done through "Project Properties -> Debugging -> Command Arguments: COM3 IS_uINS-3.hex" 
+        printf("Please pass the baudrate and the firmware file name to bootload as the only arguments\r\n");
+        printf("usage: %s {Baudrate} {Firmware file}\r\n", argv[0]);
+        // In Visual Studio IDE, this can be done through "Project Properties -> Debugging -> Command Arguments: 921600 IS_uINS-3.hex"
         return -1;
     }
 
