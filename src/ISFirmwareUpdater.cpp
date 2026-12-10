@@ -121,10 +121,16 @@ class ReturnWatch : public std::enable_shared_from_this<ReturnWatch> {
         if (hdwIds.empty()) return;
 
         DeviceManager& deviceManager = DeviceManager::getInstance();
-        if (deviceManager.getDevice(port)) return;
+        log_warn(IS_LOG_FWUPDATE, "SN9193-TRACE onPortAdded port=%s ptr=%p targets=%d incumbent=%s", portName(port), (void*)port, (int)hdwIds.size(), deviceManager.getDevice(port) ? deviceManager.getDevice(port)->getDescription().c_str() : "none");
+        if (deviceManager.getDevice(port)) {
+            log_warn(IS_LOG_FWUPDATE, "SN9193-TRACE skipping port=%s: already has a device", portName(port));
+            return;
+        }
 
         for (uint16_t hdwId : hdwIds) {
-            if (deviceManager.discoverDevice(port, hdwId, PROBE_TIMEOUT_MS, DISCOVERY_OPTIONS)) {
+            bool probed = deviceManager.discoverDevice(port, hdwId, PROBE_TIMEOUT_MS, DISCOVERY_OPTIONS);
+            log_warn(IS_LOG_FWUPDATE, "SN9193-TRACE probe port=%s hdwId=0x%04X result=%d", portName(port), hdwId, (int)probed);
+            if (probed) {
                 device_handle_t found = deviceManager.getDevice(port);
                 log_debug(IS_LOG_FWUPDATE, "Discovered device [%s] while performing Firmware Updates.", found ? found->getDescription().c_str() : portName(port));
                 return;
