@@ -2522,7 +2522,7 @@ enum eMagCalState
 /** @brief (DID_MAG_CAL) Magnetometer Calibration command/status. Write state with a MAG_CAL_STATE_* command to start/stop a recalibration; read back state/progress/declination to monitor it. */
 typedef struct PACKED
 {
-    uint32_t                    state;          //!< Mag recalibration command/status.  COMMANDS: 1=multi-axis, 2=single-axis, 101=abort, STATUS: 200=running, 201=done (see eMagCalState)
+    uint32_t                    state;          //!< Mag recalibration command/status.  COMMANDS: 1=multi-axis, 2=single-axis, 3=multi-axis extended, 4=multi-axis manual, 5=multi-axis classic, 101=abort, 102=finish, STATUS: 200=running, 201=done, 202=mode not supported (see eMagCalState)
 
     float                       progress;       //!< (%) Mag recalibration progress indicator: 0-100. Derived from DID_MAG_CAL_COVERAGE.progressPct: reaches 100 only once the calibration has been applied (state 201).
 
