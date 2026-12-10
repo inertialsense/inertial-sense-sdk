@@ -559,3 +559,119 @@ TEST(test_utils, compareFirmwareVersions_parsed_versions_if_newer) {
     EXPECT_LT(cmp("v3.1.0", "v3.2.0"), 0);
     EXPECT_GT(cmp("v3.2.0", "v3.1.0"), 0);
 }
+
+/**
+ * Checks that lo orders strictly before hi when only the fields in the given mask are compared.
+ * @param lo the dev_info_t holding the lower value
+ * @param hi the dev_info_t holding the higher value
+ * @param fields the DV_BIT_* mask of fields to compare
+ */
+static void expectOrderedBy(const dev_info_t& lo, const dev_info_t& hi, uint16_t fields) {
+    EXPECT_LT(utils::compareFirmwareVersions(lo, hi, fields), 0);
+    EXPECT_GT(utils::compareFirmwareVersions(hi, lo, fields), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(lo, lo, fields), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(hi, hi, fields), 0);
+}
+
+/** Each version field alone orders correctly at its lowest, highest and 8-bit boundary values. */
+TEST(test_utils, compareFirmwareVersions_each_field_at_boundaries) {
+    for (int field = 0; field < 4; field++) {
+        const uint8_t pairs[][2] = { {0, 1}, {1, 2}, {254, 255}, {0, 255} };
+        for (const auto& p : pairs) {
+            dev_info_t lo = makeFw(3, 2, 1, 7), hi = lo;
+            lo.firmwareVer[field] = p[0];
+            hi.firmwareVer[field] = p[1];
+            SCOPED_TRACE("field " + std::to_string(field) + ": " + std::to_string(p[0]) + " vs " + std::to_string(p[1]));
+            expectOrderedBy(lo, hi, utils::DV_BIT_FIRMWARE_VER);
+        }
+    }
+}
+
+/** The extreme versions order correctly and a higher field outranks every lower field at its maximum. */
+TEST(test_utils, compareFirmwareVersions_extremes_and_dominance) {
+    expectOrderedBy(makeFw(0, 0, 0, 0), makeFw(255, 255, 255, 255), utils::DV_BIT_FIRMWARE_VER);
+    expectOrderedBy(makeFw(3, 255, 255, 255), makeFw(4, 0, 0, 0), utils::DV_BIT_FIRMWARE_VER);
+    expectOrderedBy(makeFw(3, 2, 255, 255), makeFw(3, 3, 0, 0), utils::DV_BIT_FIRMWARE_VER);
+    expectOrderedBy(makeFw(3, 2, 1, 255), makeFw(3, 2, 2, 0), utils::DV_BIT_FIRMWARE_VER);
+    // A lower higher field also loses when every lower field is maximal in the other version.
+    expectOrderedBy(makeFw(3, 1, 0, 0), makeFw(3, 2, 0, 0), utils::DV_BIT_FIRMWARE_VER);
+}
+
+/** Fields that are not selected are ignored and selected fields past the 8-bit range are not truncated. */
+TEST(test_utils, compareFirmwareVersions_field_selection_and_wide_values) {
+    dev_info_t a = makeFw(3, 2, 1, 7), b = makeFw(4, 0, 0, 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(a, b, 0), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(a, b, utils::DV_BIT_BUILD_KEY), 0);
+
+    a.buildNumber = 0x00FFFFFF; b.buildNumber = 0x01000000;
+    expectOrderedBy(a, b, utils::DV_BIT_BUILD_KEY);
+    a.buildNumber = 0xFFFFFFFE; b.buildNumber = 0xFFFFFFFF;
+    expectOrderedBy(a, b, utils::DV_BIT_BUILD_KEY);
+}
+
+/** Build date and build time order independently, including a time difference that crosses a date boundary. */
+TEST(test_utils, compareFirmwareVersions_date_and_time_fields) {
+    dev_info_t a = makeFw(3, 2, 1), b = makeFw(3, 2, 1);
+    a.buildYear = 26; a.buildMonth = 11; a.buildDay = 15; a.buildHour = 5; a.buildMinute = 10; a.buildSecond = 30;
+    b = a;
+    const uint16_t dt = utils::DV_BIT_BUILD_DATE | utils::DV_BIT_BUILD_TIME;
+
+    b.buildSecond = 31;  expectOrderedBy(a, b, dt);
+    b = a; b.buildMinute = 11;  expectOrderedBy(a, b, dt);
+    b = a; b.buildHour = 6;     expectOrderedBy(a, b, dt);
+    b = a; b.buildDay = 16;     expectOrderedBy(a, b, dt);
+    b = a; b.buildMonth = 12;   expectOrderedBy(a, b, dt);
+    b = a; b.buildYear = 27;    expectOrderedBy(a, b, dt);
+    // A later date outranks an earlier time of day.
+    b = a; b.buildDay = 16; b.buildHour = 0; b.buildMinute = 0; b.buildSecond = 0;
+    expectOrderedBy(a, b, dt);
+}
+
+/** The build type breaks ties only when every other field is equal and both versions carry a type. */
+TEST(test_utils, compareFirmwareVersions_build_type_only_breaks_ties) {
+    dev_info_t snap = makeFw(3, 2, 1, 95), rc = snap;
+    snap.buildType = 's';
+    rc.buildType = 'c';
+    const uint16_t fw = utils::DV_BIT_FIRMWARE_VER;
+
+    // Equal numbers: the type decides.
+    EXPECT_NE(utils::compareFirmwareVersions(snap, rc, fw), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(snap, rc, fw), -utils::compareFirmwareVersions(rc, snap, fw));
+
+    // Any numeric difference overrides the type, in either direction.
+    rc.firmwareVer[3] = 96;
+    expectOrderedBy(snap, rc, fw);
+    rc.firmwareVer[3] = 94;
+    expectOrderedBy(rc, snap, fw);
+
+    // A type of 0 (production) on either side is ignored.
+    dev_info_t prod = makeFw(3, 2, 1, 95);
+    EXPECT_EQ(utils::compareFirmwareVersions(snap, prod, fw), 0);
+    EXPECT_EQ(utils::compareFirmwareVersions(prod, snap, fw), 0);
+
+    // The dirty marker is a type like any other and never overrides a numeric difference.
+    dev_info_t dirty = makeFw(3, 2, 1, 95);
+    dirty.buildType = '^';
+    EXPECT_NE(utils::compareFirmwareVersions(snap, dirty, fw), 0);
+    dirty.firmwareVer[3] = 96;
+    expectOrderedBy(snap, dirty, fw);
+}
+
+/** The ticket's scenarios, from version strings as the updater parses them: an older line with larger low fields is never newer. */
+TEST(test_utils, compareFirmwareVersions_parsed_ticket_scenarios) {
+    auto cmp = [](const char* image, const char* device) {
+        dev_info_t img = {}, dev = {};
+        uint16_t parsed = utils::devInfoFromString(image, img);
+        utils::devInfoFromString(device, dev);
+        return utils::compareFirmwareVersions(img, dev, parsed);
+    };
+    EXPECT_LT(cmp("v3.1.9-snap.200", "v3.2.0-snap.1"), 0);   // older minor, large snap number
+    EXPECT_LT(cmp("v2.9.9-snap.255", "v3.0.0-snap.0"), 0);   // older major, everything else larger
+    EXPECT_GT(cmp("v4.0.0-snap.1", "v3.255.255-snap.255"), 0); // higher major wins
+    EXPECT_GT(cmp("v3.2.1-snap.96", "v3.2.1-snap.95"), 0);   // newer snapshot
+    EXPECT_EQ(cmp("v3.2.1-snap.95", "v3.2.1-snap.95"), 0);   // same snapshot
+    EXPECT_LT(cmp("v3.2.1-snap.94", "v3.2.1-snap.95"), 0);   // older snapshot
+    EXPECT_LT(cmp("v3.2.0-snap.88", "v3.2.1-snap.95"), 0);   // the hardware case: older patch
+    EXPECT_GT(cmp("v3.2.1-snap.255", "v3.2.1-snap.254"), 0); // top of the 8-bit range
+    EXPECT_GT(cmp("v3.2.1-snap.1", "v3.2.1-snap.0"), 0);
+}
