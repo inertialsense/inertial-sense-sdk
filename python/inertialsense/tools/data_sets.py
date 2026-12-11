@@ -101,8 +101,8 @@ DID_REFERENCE_IMU               = 95
 DID_IMUS_RAW                    = 96
 DID_IMU_RAW                     = 97
 
-DID_MAG_CAL_COVERAGE            = 113
 DID_EVB_LUNA_VELOCITY_CONTROL   = 114
+DID_MAG_CAL_COVERAGE            = 116
 DID_GNSS1_STATUS                = 117
 DID_GNSS2_STATUS                = 118
 
