@@ -120,7 +120,7 @@ This [ISBootloaderExample](https://github.com/inertialsense/inertial-sense-sdk/t
    ```
 6. Run executable
    ``` bash
-   ./bin/ISBootloaderExample /dev/ttyUSB0 921600 IS_uINS-3.hex
+   ./bin/ISBootloaderExample 921600 IS_uINS-3.hex
    ```
 ## Compile & Run (Windows MS Visual Studio)
 
@@ -128,7 +128,7 @@ This [ISBootloaderExample](https://github.com/inertialsense/inertial-sense-sdk/t
 2. Build (F7)
 3. Run executable
    ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\Bootloader\VS_project\Release\ISBootloaderExample.exe COM3 921600 IS_uINS-3.hex
+   C:\inertial-sense-sdk\ExampleProjects\Bootloader\VS_project\Release\ISBootloaderExample.exe 921600 IS_uINS-3.hex
    ```
 
 ## Summary
