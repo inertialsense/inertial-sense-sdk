@@ -12,6 +12,14 @@ Guidance for Claude Code in this repository. The project's rules for every codin
 
 Run `/pre-pr-check` (`.claude/skills/pre-pr-check/SKILL.md`) and fix everything it finds. It counts doc blocks (every added or changed function needs a preceding `/** */` block with `@param` and `@return`; a trailing `//!<` is for members only), file headers, clang-format on changed lines and naming, and its report goes in the PR description.
 
+## Jira cards
+
+When a session references a Jira card in the Engineering (`SN`) space:
+
+- Post the user's questions and Claude's responses to the card as comments while the work proceeds.
+- When a PR is created for the card, transition the card to **In Review**.
+- When the PR is merged or closed, transition the card to **Done** with a closing comment that states the outcome: what merged, or why the PR was closed.
+
 ## File headers and copyright
 
 - A new file opens with the full file block of the style guide (§2.5): `@file`, a real `@brief`, `@author <name> on <date>`, and `@copyright Copyright (c) <year> Inertial Sense, Inc. All rights reserved.`

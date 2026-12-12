@@ -201,6 +201,8 @@ typedef uint32_t eDataIDs;
 // under SN-7740. The flat DIDs above are the initial subset; see SN-7740 before adding more.
 
 #define DID_MAG_CAL_COVERAGE            (eDataIDs)113   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
+#define DID_CAL_TEMP_COMP_ACC_HG        (eDataIDs)114   /**< INTERNAL USE ONLY (sensor_tcal_acc_group_t) High-g accel temperature compensation, one per IMU. IMX-6 only; RAM, not persisted. */
+#define DID_CAL_MOTION_ACC_HG           (eDataIDs)115   /**< INTERNAL USE ONLY (sensor_mcal_acc_group_t) High-g accel motion calibration, one per IMU. IMX-6 only; RAM, not persisted. */
 
 #define DID_GNSS1_STATUS                (eDataIDs)117 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
 #define DID_GNSS2_STATUS                (eDataIDs)118 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */
