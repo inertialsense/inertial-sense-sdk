@@ -8,6 +8,8 @@
  * correctly through the same map-driven path a consumer (Logalyzer's
  * RawSeriesBuilder) uses — reading the payload bytes from a record read back
  * via fromSegments off the writer's own .idx.
+ *
+ * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 #include <gtest/gtest.h>
 
@@ -361,6 +363,45 @@ TEST(DidMappingTest, ConversionFactorAppliedOnRender) {
     EXPECT_EQ(seen, 1u);
 
     ISFileManager::DeleteDirectory(raw.parent_path().string());
+}
+
+// SN-8494: DID_EXT_AIDING_PIMU is a stub that carries a pimu_t. Its number, name and size are part of the
+// contract that hosts and firmware build against, so a renumbering or a lost name table entry must fail here.
+TEST(DidMappingTest, ExtAidingPimuHasItsNumberNameAndPimuSize) {
+    EXPECT_EQ(static_cast<int>(DID_EXT_AIDING_PIMU), 113);
+    EXPECT_LT(static_cast<int>(DID_EXT_AIDING_PIMU), static_cast<int>(DID_COUNT));
+    EXPECT_STREQ(cISDataMappings::DataName(DID_EXT_AIDING_PIMU), "DID_EXT_AIDING_PIMU");
+    EXPECT_EQ(cISDataMappings::DataSize(DID_EXT_AIDING_PIMU), sizeof(pimu_t));
+}
+
+// The stub reuses the pimu_t layout, so every field of its map must sit where the same field of the DID_PIMU
+// map does. A map filled in for another struct would extract wrong values from a payload of this DID.
+TEST(DidMappingTest, ExtAidingPimuMapMatchesThePimuMap) {
+    const map_name_to_info_t* ext = cISDataMappings::NameToInfoMap(DID_EXT_AIDING_PIMU);
+    const map_name_to_info_t* ref = cISDataMappings::NameToInfoMap(DID_PIMU);
+    ASSERT_NE(ext, nullptr) << "DID_EXT_AIDING_PIMU must have a field map";
+    ASSERT_NE(ref, nullptr);
+    ASSERT_EQ(ext->size(), ref->size());
+    for (const auto& [name, refInfo] : *ref) {
+        ASSERT_TRUE(ext->count(name)) << "missing field '" << name << "'";
+        const data_info_t& extInfo = ext->at(name);
+        EXPECT_EQ(extInfo.offset, refInfo.offset) << name;
+        EXPECT_EQ(extInfo.type, refInfo.type) << name;
+        EXPECT_EQ(extInfo.size, refInfo.size) << name;
+        EXPECT_EQ(extInfo.elementSize, refInfo.elementSize) << name;
+    }
+    EXPECT_EQ(ext->at("time").offset, static_cast<uint32_t>(offsetof(pimu_t, time)));
+}
+
+// pimu_t starts with a double, which byte-order conversion must flip. DID 113 has to list it the way DID_PIMU does.
+TEST(DidMappingTest, ExtAidingPimuTimeIsFlippedLikePimu) {
+    uint16_t extLength = 0, refLength = 0;
+    const uint16_t* ext = getDoubleOffsets(DID_EXT_AIDING_PIMU, &extLength);
+    const uint16_t* ref = getDoubleOffsets(DID_PIMU, &refLength);
+    ASSERT_NE(ref, nullptr);
+    ASSERT_NE(ext, nullptr) << "DID_EXT_AIDING_PIMU must list its double field";
+    ASSERT_EQ(extLength, refLength);
+    for (uint16_t i = 0; i < refLength; ++i) EXPECT_EQ(ext[i], ref[i]) << "offset " << i;
 }
 
 }  // namespace
