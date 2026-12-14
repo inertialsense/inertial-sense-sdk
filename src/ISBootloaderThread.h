@@ -304,6 +304,9 @@ private:
     static fwUpdate::pfnStatusCb m_infoProgress;
     static void (*m_waitAction)();
 
+    /** How long the update phase keeps waiting for a unit sent into the ROM bootloader to appear as a DFU device. Long enough for a person to power cycle a unit whose ROM bootloader did not come up. */
+    static constexpr uint32_t ROM_DFU_ENUMERATION_WAIT_MS = 60000;
+
     static uint32_t m_timeStart;
     static bool m_use_dfu;
     static uint32_t m_libusb_devicesActive;

@@ -929,6 +929,7 @@ is_operation_result cISBootloaderThread::update(
         return IS_OP_CANCELLED; 
     }
     m_continue_update = true;
+    cISBootloaderISB::resetRomBootRequests();
     m_timeStart = current_timeMs();
 
     ////////////////////////////////////////////////////////////////////////////
@@ -1045,6 +1046,8 @@ is_operation_result cISBootloaderThread::update(
     is_operation_result overall_result = IS_OP_OK;
     int devicesSucceeded = 0;
     int devicesFailed = 0;
+    bool sawDevice = false;             // any worker, serial or DFU, has been active since the update phase began
+    bool romWaitAnnounced = false;
     while (m_continue_update && !true_if_cancelled())
     {
         if (m_waitAction) m_waitAction();
@@ -1126,10 +1129,29 @@ is_operation_result cISBootloaderThread::update(
         if (m_libusb_devicesActive != 0 || m_port_devicesActive != 0) 
         {
             m_timeStart = current_timeMs();
+            sawDevice = true;
         }
-        else if (current_timeMs() - m_timeStart > 3000)
+        else
         {
-            m_continue_update = false;
+            // A unit sent into the ROM bootloader is not a serial port until it re-enumerates as a DFU
+            // device, which can take much longer than a serial port does. While one is outstanding, and
+            // nothing has yet been found, keep waiting instead of declaring the update over.
+            const bool awaitingRom = !sawDevice && (cISBootloaderISB::romBootRequests() != 0);
+            const uint32_t idleLimitMs = awaitingRom ? ROM_DFU_ENUMERATION_WAIT_MS : 3000;
+            const uint32_t idleMs = current_timeMs() - m_timeStart;
+
+            if (awaitingRom && !romWaitAnnounced && idleMs > 3000)
+            {
+                romWaitAnnounced = true;
+                m_infoProgress(std::any(), IS_LOG_LEVEL_WARN, "Waiting for the device to appear in ROM bootloader (DFU) mode. If it does not appear, power cycle it; the update continues once it does.");
+            }
+
+            if (idleMs > idleLimitMs)
+            {
+                m_continue_update = false;
+                if (awaitingRom)
+                    m_infoProgress(std::any(), IS_LOG_LEVEL_ERROR, "The device did not appear in ROM bootloader (DFU) mode. Power cycle it and run the update again to finish programming.");
+            }
         }
 
         m_libusb_thread_mutex.unlock();

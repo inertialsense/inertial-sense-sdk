@@ -39,6 +39,7 @@ std::vector<uint32_t> cISBootloaderISB::serial_list;
 std::vector<uint32_t> cISBootloaderISB::rst_serial_list;
 std::mutex cISBootloaderISB::serial_list_mutex;
 std::mutex cISBootloaderISB::rst_serial_list_mutex;
+std::atomic<uint32_t> cISBootloaderISB::m_romBootRequests{0};
 
 /** uINS bootloader baud rate */
 //#define IS_BAUD_RATE_BOOTLOADER      921600  -+
@@ -257,10 +258,32 @@ is_operation_result cISBootloaderISB::reboot_down(uint8_t major, char minor, boo
     // In some cases, the device may become unrecoverable because of interference on its ports.
 
     // restart bootloader assist command
-    portWrite(m_port, (unsigned char*)":020000040700F3", 15);
+    if (portWrite(m_port, (unsigned char*)":020000040700F3", 15) == 15)
+        m_romBootRequests++;
     SLEEP_MS(500);
 
     return IS_OP_OK;
+}
+
+/**
+ * Reports how many ROM-bootloader entry commands have been sent since resetRomBootRequests().
+ *
+ * The update sequence uses this to tell a unit that is expected to re-enumerate as a ROM DFU device
+ * from one that is not, since the ROM bootloader can take far longer to appear than a serial port.
+ *
+ * @return the number of entry commands sent by reboot_down() since the last reset of the count
+ */
+uint32_t cISBootloaderISB::romBootRequests()
+{
+    return m_romBootRequests;
+}
+
+/**
+ * Clears the count of ROM-bootloader entry commands; called at the start of each update sequence.
+ */
+void cISBootloaderISB::resetRomBootRequests()
+{
+    m_romBootRequests = 0;
 }
 
 is_operation_result cISBootloaderISB::reboot_force()
