@@ -126,7 +126,7 @@ int cISBootloaderDFU::get_num_devices()
     return present;
 }
 
-is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
+is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations)
 {
     list->present = 0;
 
@@ -157,6 +157,11 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
             cfg->interface->altsetting[0].bInterfaceProtocol != 0x02)
             continue;
 
+        // A device that is already being programmed is left alone: identifying it below sends it DFU requests,
+        // which would interleave with the programming in flight.
+        const uint32_t location = ((uint32_t)libusb_get_bus_number(dev) << 8) | libusb_get_device_address(dev);
+        if (skipLocations && skipLocations->count(location)) continue;
+
         // Open the device
         ret_libusb = libusb_open(dev, &dev_handle);
         if (ret_libusb < LIBUSB_SUCCESS) continue;
@@ -169,6 +174,7 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
         list->id[list->present].pid = desc.idProduct;
         list->id[list->present].handle_libusb = dev_handle;
         list->id[list->present].iSerialNumber = desc.iSerialNumber;
+        list->id[list->present].location = location;
 
         list->present++;
         if (list->present >= IS_DFU_LIST_LEN)

@@ -67,6 +67,7 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
     cISBootloaderDFU::m_DFUmutex.lock();
 
     std::set<std::string> claimed_uids;         // UIDs of DFU devices already dispatched to a thread
+    std::set<uint32_t> claimed_locations;       // USB locations of DFU devices already dispatched to a thread
 
     while (m_continue_update)
     {
@@ -75,12 +76,13 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
         // Rescan for newly-enumerated DFU devices each iteration so that devices
         // which take longer than the initial 2.5s wait to enumerate (e.g. 8
         // simultaneous ISB->DFU reboots on a shared hub) are still discovered.
-        cISBootloaderDFU::list_devices(&dfu_list);
+        cISBootloaderDFU::list_devices(&dfu_list, &claimed_locations);
         for (size_t i = 0; i < dfu_list.present; i++)
         {
             std::string uid(dfu_list.id[i].uid);
             if (claimed_uids.count(uid))
             {   // Already launched a thread for this device; close the newly-opened handle.
+                claimed_locations.insert(dfu_list.id[i].location);
                 libusb_close(dfu_list.id[i].handle_libusb);
                 continue;
             }
@@ -100,12 +102,14 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
 
             if (in_ctx)
             {
+                claimed_locations.insert(dfu_list.id[i].location);
                 libusb_close(dfu_list.id[i].handle_libusb);
                 continue;
             }
 
             // New DFU device — start an update thread
             claimed_uids.insert(uid);
+            claimed_locations.insert(dfu_list.id[i].location);
             create_and_start_libusb_thread(update_thread_libusb, dfu_list.id[i].handle_libusb);
         }
 

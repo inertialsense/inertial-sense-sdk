@@ -29,6 +29,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "libusb.h"
 
 #include <mutex>
+#include <set>
 
 namespace ISBootloader {
 
@@ -53,6 +54,7 @@ typedef struct
     uint16_t pid;                       //!< USB product ID (expected STM32_DESCRIPTOR_PRODUCT_ID)
     libusb_device_handle* handle_libusb; //!< open libusb handle for this device
     uint8_t iSerialNumber;               //!< USB string-descriptor index of the serial-number string
+    uint32_t location;                   //!< USB bus number (bits 8 and up) and device address (low byte); changes whenever the device re-enumerates
 } is_dfu_id;
 
 /** Fixed-capacity list of DFU-mode USB devices, filled in by cISBootloaderDFU::list_devices(). */
@@ -138,10 +140,14 @@ public:
     /** @return the number of STM32 DFU-mode devices currently enumerable via libusb */
     static int get_num_devices();
     /**
+     * Enumerates the DFU-mode devices that are present, opening each one. Identifying a device means
+     * talking to it, so a device already being programmed must not be opened again; callers pass its
+     * location in skipLocations and it is passed over untouched.
      * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
+     * @param skipLocations if non-null, locations (see is_dfu_id::location) of devices to leave alone
      * @return IS_OP_OK always
      */
-    static is_operation_result list_devices(is_dfu_list* list);
+    static is_operation_result list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations = nullptr);
 
     /** @return false; this implementation communicates over USB/libusb, not a serial port */
     bool is_serial_device() { return false; }
