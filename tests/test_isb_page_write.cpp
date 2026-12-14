@@ -8,6 +8,9 @@
  * high-latency link. The record is therefore assembled first and written once; these tests pin the exact bytes of the
  * assembled record, including its checksum, for the pipelined and the blocking path.
  *
+ * Acknowledgements are identical ".\r\n" strings, so a window of several unacknowledged writes is only correct if each
+ * write keeps its own offset and verify checksum and is committed in order; the window tests pin that bookkeeping.
+ *
  * Uses the SDK bridge test-port pair (test_serial_utils.h): the updater reads and writes TEST2, and the test plays the
  * bootloader on TEST3.
  *
@@ -126,6 +129,43 @@ protected:
         return updater_->upload_hex_page((unsigned char*)&hex[0], byteCount, pipelined);
     }
 
+    /**
+     * Selects how many page writes may be unacknowledged at once.
+     * @param depth the window depth, 1 to ISB_WRITE_WINDOW_MAX
+     */
+    void setWindow(int depth) { updater_->writeWindow = depth; }
+
+    /** @return the window depth chosen for this link */
+    int window() const { return updater_->writeWindow; }
+
+    /** @return the number of writes issued and not yet acknowledged */
+    int pending() const { return updater_->pendingCount; }
+
+    /** @return the running verify checksum committed so far */
+    int committedVerify() const { return updater_->verifyCheckSum; }
+
+    /** Selects the window depth the updater would choose for its link. */
+    void resetPending() { updater_->resetPendingPageWrites(); }
+
+    /** Marks the oldest unacknowledged write as past its deadline. */
+    void expireOldest() { updater_->pendingWrites[updater_->pendingHead].deadline = 0; }
+
+    /**
+     * Collects acknowledgements for the oldest outstanding write.
+     * @return the updater's result
+     */
+    is_operation_result reap() { return updater_->reapPendingPageWrite(); }
+
+    /**
+     * Delivers acknowledgements to the updater as the bootloader would.
+     * @param count the number of ".\r\n" acknowledgements to send
+     */
+    void ack(int count)
+    {
+        for (int i = 0; i < count; i++)
+            portWrite(peer_, (const uint8_t*)".\r\n", 3);
+    }
+
     port_handle_t port_ = nullptr;
     port_handle_t peer_ = nullptr;
     std::shared_ptr<ISDevice> device_;
@@ -179,4 +219,120 @@ TEST_F(IsbPageWriteTest, BlockingRecordIsAcknowledgedAndCommitted)
     EXPECT_EQ(r, IS_OP_OK);
     EXPECT_EQ(seen, expectedRecord(0x0000, bin));
     EXPECT_EQ(offset(), 255);
+}
+
+/** A link that is not TCP keeps one write in flight, because the bootloader's UART buffer cannot hold two records. */
+TEST_F(IsbPageWriteTest, NonTcpLinkUsesAWindowOfOne)
+{
+    resetPending();
+    EXPECT_EQ(window(), 1);
+}
+
+/**
+ * With a window of three, three writes are on the wire before any acknowledgement. Each is built at the offset that
+ * follows the previous write, not at the committed offset, and the verify checksum accumulates across them; the
+ * committed state advances only as acknowledgements arrive, oldest first.
+ */
+TEST_F(IsbPageWriteTest, WindowIssuesSeveralWritesBeforeAnyAcknowledgement)
+{
+    setWindow(3);
+    setOffset(0x0000);
+    std::string hex;
+    std::string bin = makePayload(255, hex);
+    int expectedVerify = committedVerify();
+    for (char ch : hex)
+        expectedVerify = ((expectedVerify << 5) + expectedVerify) + (unsigned char)ch;
+    for (int i = 0; i < 3; i++)
+        ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+
+    std::string expected;
+    for (int i = 0; i < 3; i++)
+        expected += expectedRecord(i * 255, bin);
+    EXPECT_EQ(readPeer(expected.size()), expected);
+    EXPECT_EQ(pending(), 3);
+    EXPECT_EQ(offset(), 0) << "nothing is committed before it is acknowledged";
+
+    ack(1);
+    int r;
+    for (int i = 0; i < 200 && (r = reap()) == IS_OP_RETRY; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    EXPECT_EQ(pending(), 2);
+    EXPECT_EQ(offset(), 255);
+    EXPECT_EQ(committedVerify(), expectedVerify) << "the first write's checksum is committed with it";
+
+    ack(2);
+    for (int i = 0; i < 400 && pending() > 0; i++) {
+        reap();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    EXPECT_EQ(pending(), 0);
+    EXPECT_EQ(offset(), 765);
+}
+
+/** A write that would exceed the window waits for an acknowledgement before it is sent. */
+TEST_F(IsbPageWriteTest, FullWindowHoldsTheNextWriteUntilAnAcknowledgement)
+{
+    setWindow(2);
+    setOffset(0x0000);
+    std::string hex;
+    makePayload(255, hex);
+    ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+    ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+    EXPECT_EQ(readPeer(1042).size(), 1042u);
+
+    is_operation_result third = IS_OP_ERROR;
+    std::thread writer([&]() { third = writePage(hex, 255, true); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(readPeer(0).size(), 0u) << "the third record is not sent while the window is full";
+
+    ack(1);
+    writer.join();
+    EXPECT_EQ(third, IS_OP_OK);
+    EXPECT_EQ(readPeer(521).size(), 521u);
+    EXPECT_EQ(pending(), 2);
+}
+
+/** A missing acknowledgement fails the update at the oldest write, and no later write is left half-tracked. */
+TEST_F(IsbPageWriteTest, MissingAcknowledgementFailsAndClearsTheWindow)
+{
+    setWindow(3);
+    setOffset(0x0000);
+    std::string hex;
+    makePayload(255, hex);
+    ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+    ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+
+    expireOldest();
+    EXPECT_EQ(reap(), IS_OP_ERROR);
+    EXPECT_EQ(pending(), 0);
+    EXPECT_EQ(offset(), 0);
+}
+
+/**
+ * Acknowledgements that arrive split across reads must each be counted once. A read can return the tail of one
+ * acknowledgement together with the head of the next, and the head must survive the match of the first.
+ */
+TEST_F(IsbPageWriteTest, AcknowledgementsSplitAcrossReadsAreEachCounted)
+{
+    setWindow(3);
+    setOffset(0x0000);
+    std::string hex;
+    makePayload(255, hex);
+    for (int i = 0; i < 3; i++)
+        ASSERT_EQ(writePage(hex, 255, true), IS_OP_OK);
+
+    const char* pieces[] = {".\r", "\n.\r", "\n.", "\r\n"};
+    for (const char* piece : pieces) {
+        portWrite(peer_, (const uint8_t*)piece, strlen(piece));
+        for (int i = 0; i < 10; i++) {
+            reap();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    for (int i = 0; i < 100 && pending() > 0; i++) {
+        reap();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    EXPECT_EQ(pending(), 0);
+    EXPECT_EQ(offset(), 765);
 }

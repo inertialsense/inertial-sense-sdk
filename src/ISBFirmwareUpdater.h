@@ -70,6 +70,18 @@
  *  (useful for A/B measurement). Worth roughly a 2.5x reduction in total time on a multi-device bench. */
 #define ISB_PIPELINED_PAGE_WRITES           1
 
+/** Upper bound on page writes that may be in flight at once; sizes the pending-write ring. */
+#define ISB_WRITE_WINDOW_MAX                3
+
+/**
+ * Page writes kept in flight on a TCP link, so that its round-trip time is shared by several writes. Each
+ * write is a 521-character record, and the bootloader's USB receive buffer is 2048 bytes: three records
+ * (1563 bytes) fit, a fourth does not. Direct serial links use a window of one, because the bootloader's
+ * UART receive buffer (512 bytes) is smaller than a single record and relies on the acknowledgement to pace
+ * the sender.
+ */
+#define ISB_WRITE_WINDOW_TCP                3
+
 // logical page size, offsets for pages are 0x0000 to 0xFFFF - flash page size on devices will vary and is not relevant to the bootloader client
 #define FLASH_PAGE_SIZE                     65536   //!< logical page size used for ISB page offsets (0x0000-0xFFFF); independent of the device's actual physical flash page size
 
@@ -398,18 +410,28 @@ private:
         int      verifyCheckSum = 0;    //!< running verify checksum INCLUDING this write; committed on ACK
         uint32_t deadline = 0;          //!< current_timeMs() by which the ACK must have arrived
         uint32_t elapsed = 0;           //!< waitForAck() progress accumulator
-    } pendingWrite;
+    };
+    pendingPageWrite_t pendingWrites[ISB_WRITE_WINDOW_MAX];   //!< ring of issued page writes awaiting acknowledgement, oldest first
+    int pendingHead = 0;                //!< index in pendingWrites of the oldest unacknowledged write
+    int pendingCount = 0;               //!< number of unacknowledged page writes
+    int writeWindow = 1;                //!< maximum number of unacknowledged page writes for this link
+    int issueOffset = 0;                //!< offset the next write is issued at while writes are pending; currentOffset only advances on acknowledgement
+    int issueVerifyCheckSum = 0;        //!< running verify checksum including every issued write
+
+    /** @return the offset at which the next page write will be issued, accounting for unacknowledged writes */
+    int nextWriteOffset() const { return pendingCount ? issueOffset : currentOffset; }
+
     uint32_t pageWriteSeq = 0;          //!< number of page writes issued this session
 
     /**
-     * Collects the acknowledgement for an outstanding page write, committing it on success.
-     * @return IS_OP_OK acknowledged and committed; IS_OP_RETRY not yet arrived, try again next step;
+     * Collects the acknowledgement for the oldest outstanding page write, committing it on success.
+     * @return IS_OP_OK acknowledged and committed (or nothing outstanding); IS_OP_RETRY not yet arrived, try again next step;
      *         IS_OP_ERROR the write's deadline expired
      */
     is_operation_result reapPendingPageWrite();
 
     /**
-     * Blocks until an outstanding page write is acknowledged, so a caller may then perform a blocking
+     * Blocks until every outstanding page write is acknowledged, so a caller may then perform a blocking
      * ISB exchange of its own.
      *
      * Any blocking exchange issued while a pipelined write is outstanding consumes THAT write's
@@ -420,6 +442,7 @@ private:
      * @return IS_OP_OK once nothing is outstanding, or IS_OP_ERROR if the write's deadline expired
      */
     is_operation_result drainPendingPageWrite();
+    void resetPendingPageWrites();
 
     unsigned char output[HEX_BUFFER_SIZE * 2]{}; // big enough to store an entire extra line of buffer if needed
     const unsigned char* outputPtrEnd = output + (HEX_BUFFER_SIZE * 2);

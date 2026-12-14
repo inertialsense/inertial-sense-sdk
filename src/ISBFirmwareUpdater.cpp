@@ -926,8 +926,12 @@ bool ISBFirmwareUpdater::waitForAck(const std::string& ackStr, const std::string
     // denote our progress at 100%, and return true.
     while ((rxWorkBufPtr - rxWorkBuf) >= (int)ackStr.length()) {
         if (memcmp(rxWorkBuf, ackStr.c_str(), ackStr.length()) == 0) {
-            rxWorkBufPtr = rxWorkBuf;
-            memset(rxWorkBuf, 0, sizeof(rxWorkBuf));
+            // Consume only the acknowledgement. Bytes behind it belong to the next reply, which a pipelined
+            // write window can already have in flight.
+            const size_t remaining = (size_t)(rxWorkBufPtr - rxWorkBuf) - ackStr.length();
+            memmove(rxWorkBuf, rxWorkBuf + ackStr.length(), remaining);
+            rxWorkBufPtr = rxWorkBuf + remaining;
+            memset(rxWorkBufPtr, 0, sizeof(rxWorkBuf) - remaining);
             progress = 1.0f;
             elapsedTime = 0;
             return true;
@@ -1150,11 +1154,25 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
         return IS_OP_OK;
     }
 
-    // Settle any outstanding pipelined write FIRST: the page header below is built from currentOffset,
-    // which a pending write has not committed yet, and a blocking exchange would otherwise consume the
-    // pending write's acknowledgement rather than its own.
-    if (drainPendingPageWrite() != IS_OP_OK)
-        return IS_OP_ERROR;
+    const bool issueAhead = pipelined && ISB_PIPELINED_PAGE_WRITES;
+    if (!issueAhead) {
+        // A blocking exchange would otherwise consume a pending write's acknowledgement rather than its own.
+        if (drainPendingPageWrite() != IS_OP_OK)
+            return IS_OP_ERROR;
+    } else {
+        // Make room in the window of unacknowledged writes.
+        while (pendingCount >= writeWindow) {
+            is_operation_result r = reapPendingPageWrite();
+            if (r == IS_OP_ERROR)
+                return IS_OP_ERROR;
+            if (r == IS_OP_RETRY)
+                SLEEP_US(200);
+        }
+    }
+
+    // The header is built from the offset after every write already issued, which is ahead of the committed
+    // currentOffset while acknowledgements are outstanding.
+    const int writeOffset = nextWriteOffset();
 
     // The header, hex data and checksum are assembled into one buffer and sent with a single write, so
     // a stream transport such as TCP carries the record as one burst rather than three small segments
@@ -1162,7 +1180,7 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     unsigned char record[ISB_RECORD_HEADER_CHARS + ISB_RECORD_MAX_DATA_CHARS + ISB_RECORD_CHECKSUM_CHARS + 1];
 
     // create a program request with just the hex characters that will fit on this page
-    SNPRINTF((char*)record, ISB_RECORD_HEADER_CHARS + 1, ":%02X%04X00", byteCount, currentOffset);
+    SNPRINTF((char*)record, ISB_RECORD_HEADER_CHARS + 1, ":%02X%04X00", byteCount, writeOffset);
 
     // add the previously written chars to the checksum
     int checkSum = checksum(0, record, 1, ISB_RECORD_HEADER_CHARS, 0, 0);
@@ -1171,7 +1189,7 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     int charsForThisPage = byteCount * 2;
     memcpy(record + ISB_RECORD_HEADER_CHARS, hexData, charsForThisPage);
 
-    int newVerifyChecksum = verifyCheckSum;
+    int newVerifyChecksum = pendingCount ? issueVerifyCheckSum : verifyCheckSum;
 
     // calculate verification checksum for this data
     for (int i = 0; i < charsForThisPage; i++)
@@ -1186,25 +1204,28 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
 
     if (pipelined && ISB_PIPELINED_PAGE_WRITES) {
         // Issue the write and return WITHOUT waiting. reapPendingPageWrite() collects the ack at the top
-        // of the next step, so the round-trip overlaps whatever the step loop does in between -- with N
-        // devices sharing one loop, that is the other N-1 devices' service time.
+        // of the next step, so the round-trip overlaps whatever the step loop does in between, including issuing further
+        // writes up to the window depth.
         //
-        // The commit is deferred with it: currentOffset is what the NEXT page's header is built from, so
-        // advancing it before the device has accepted this page would silently write the following page
-        // to the wrong offset on a NAK.
+        // The commit is deferred with it: currentOffset only advances once the device has accepted a write,
+        // while issueOffset tracks where the next header is built from.
         if (portWrite(device->port, record, recordLength) != recordLength) {
             fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write record to device");
             return IS_OP_ERROR;
         }
 
-        pendingWrite.active         = true;
-        pendingWrite.seq            = ++pageWriteSeq;
-        pendingWrite.page           = currentPage;
-        pendingWrite.offset         = currentOffset;
-        pendingWrite.byteCount      = byteCount;
-        pendingWrite.verifyCheckSum = newVerifyChecksum;
-        pendingWrite.deadline       = current_timeMs() + BOOTLOADER_TIMEOUT_DEFAULT;
-        pendingWrite.elapsed        = 0;
+        pendingPageWrite_t& pw = pendingWrites[(pendingHead + pendingCount) % ISB_WRITE_WINDOW_MAX];
+        pw.active         = true;
+        pw.seq            = ++pageWriteSeq;
+        pw.page           = currentPage;
+        pw.offset         = writeOffset;
+        pw.byteCount      = byteCount;
+        pw.verifyCheckSum = newVerifyChecksum;
+        pw.deadline       = current_timeMs() + BOOTLOADER_TIMEOUT_DEFAULT;
+        pw.elapsed        = 0;
+        pendingCount++;
+        issueOffset         = writeOffset + byteCount;
+        issueVerifyCheckSum = newVerifyChecksum;
         return IS_OP_OK;
     }
 
@@ -1222,41 +1243,58 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
 
 is_operation_result ISBFirmwareUpdater::drainPendingPageWrite()
 {
-    while (pendingWrite.active) {
+    while (pendingCount > 0) {
         is_operation_result r = reapPendingPageWrite();
-        if (r == IS_OP_OK)    return IS_OP_OK;
         if (r == IS_OP_ERROR) return IS_OP_ERROR;
-        SLEEP_US(200);
+        if (r == IS_OP_RETRY) SLEEP_US(200);
     }
     return IS_OP_OK;
 }
 
 is_operation_result ISBFirmwareUpdater::reapPendingPageWrite()
 {
-    if (!pendingWrite.active)
+    if (pendingCount == 0)
         return IS_OP_OK;
 
+    pendingPageWrite_t& pw = pendingWrites[pendingHead];
     float ackProgress = 0.0f;
-    if (waitForAck(".\r\n", "Writing Flash", BOOTLOADER_TIMEOUT_DEFAULT, pendingWrite.elapsed, ackProgress)) {
-        totalBytes    += pendingWrite.byteCount;
-        currentOffset  = pendingWrite.offset + pendingWrite.byteCount;
-        verifyCheckSum = pendingWrite.verifyCheckSum;
-        pendingWrite.active = false;
+    if (waitForAck(".\r\n", "Writing Flash", BOOTLOADER_TIMEOUT_DEFAULT, pw.elapsed, ackProgress)) {
+        totalBytes    += pw.byteCount;
+        currentOffset  = pw.offset + pw.byteCount;
+        verifyCheckSum = pw.verifyCheckSum;
+        pw.active = false;
+        pendingHead = (pendingHead + 1) % ISB_WRITE_WINDOW_MAX;
+        pendingCount--;
         return IS_OP_OK;
     }
 
-    if (current_timeMs() >= pendingWrite.deadline) {
+    if (current_timeMs() >= pw.deadline) {
         // Report the write that actually failed. It left the stack long before its outcome was known, so
         // without the retained context this could only be blamed on wherever the stream had moved on to.
         fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR,
                                        "(ISB) No ack for page write #%u (page %d, offset 0x%04X, %u bytes) within %u ms.",
-                                       pendingWrite.seq, pendingWrite.page, pendingWrite.offset,
-                                       (unsigned)pendingWrite.byteCount, (unsigned)BOOTLOADER_TIMEOUT_DEFAULT);
-        pendingWrite.active = false;
+                                       pw.seq, pw.page, pw.offset,
+                                       (unsigned)pw.byteCount, (unsigned)BOOTLOADER_TIMEOUT_DEFAULT);
+        resetPendingPageWrites();
         return IS_OP_ERROR;
     }
 
     return IS_OP_RETRY;     // not in yet -- yield this rotation and check again next step
+}
+
+/**
+ * Discards the record of every unacknowledged page write and selects the window depth for the link.
+ *
+ * The window is deeper than one only on TCP links, whose round-trip time dominates a write; see
+ * ISB_WRITE_WINDOW_TCP for the receive-buffer limit that bounds it.
+ */
+void ISBFirmwareUpdater::resetPendingPageWrites()
+{
+    for (auto& pw : pendingWrites)
+        pw = pendingPageWrite_t();
+    pendingHead = 0;
+    pendingCount = 0;
+    writeWindow = (device && device->port && portClass(device->port) == PORT_TYPE__TCP) ? ISB_WRITE_WINDOW_TCP : 1;
 }
 
 is_operation_result ISBFirmwareUpdater::upload_hex(unsigned char* hexData, uint16_t charCount, bool& dataSent)
@@ -1275,9 +1313,10 @@ is_operation_result ISBFirmwareUpdater::upload_hex(unsigned char* hexData, uint1
     int byteCount = charCount / 2;
 
     // check if we will overrun the current page
-    if (currentOffset + byteCount > FLASH_PAGE_SIZE)
+    const int startOffset = nextWriteOffset();
+    if (startOffset + byteCount > FLASH_PAGE_SIZE)
     {
-        int pageByteCount = FLASH_PAGE_SIZE - currentOffset;
+        int pageByteCount = FLASH_PAGE_SIZE - startOffset;
         if ((pageByteCount < 0) || (pageByteCount > 255) || (upload_hex_page(hexData, pageByteCount) != IS_OP_OK))
         {
             fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex(): pageByteCount (%d) invalid or upload overruns current page.", pageByteCount);
@@ -1502,7 +1541,7 @@ is_operation_result ISBFirmwareUpdater::process_hex_stream(ByteBufferStream& byt
                 fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload hex (last)");
                 return IS_OP_ERROR;
             }
-            if (currentOffset != 0 && fill_current_page() != IS_OP_OK) {
+            if (nextWriteOffset() != 0 && fill_current_page() != IS_OP_OK) {
                 fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in fill page (last)");
                 return IS_OP_ERROR;
             }
@@ -1603,7 +1642,7 @@ ISBFirmwareUpdater::writeState_t ISBFirmwareUpdater::writeFlash_step(uint32_t ti
     switch (writeState) {
         case WRITE_INITIALIZE:
             fwUpdate_sendProgress(IS_LOG_LEVEL_DEBUG, "Initializing flash write.");
-            pendingWrite = {};              // a restart invalidates any outstanding page write
+            resetPendingPageWrites();       // a restart invalidates any outstanding page writes
             currentPage = 0;
             currentOffset = m_isb_props.app_offset;
             totalBytes = 0; // FIXME??  Why was this: m_isb_props.app_offset;
@@ -1614,21 +1653,21 @@ ISBFirmwareUpdater::writeState_t ISBFirmwareUpdater::writeFlash_step(uint32_t ti
             break;
         case WRITE:
         {
-            // Collect the outstanding page's ack BEFORE emitting the next one. This is the whole point of
-            // the pipeline: by the time this device is serviced again the ack has normally already landed
-            // in the receive buffer, so the round-trip costs nothing instead of blocking the step loop.
-            if (pendingWrite.active) {
-                switch (reapPendingPageWrite()) {
-                    case IS_OP_RETRY:
-                        return writeState;              // not acked yet; give the rotation back
-                    case IS_OP_ERROR:
-                        writeState = WRITE_ERROR;
-                        session_status = fwUpdate::ERR_FLASH_WRITE_FAILURE;
-                        return writeState;
-                    default:
-                        break;                          // acked and committed; emit the next page below
+            // Collect every acknowledgement that has already landed BEFORE emitting the next write. By the
+            // time this device is serviced again the acks have normally arrived, so the round-trip costs
+            // nothing instead of blocking the step loop. Writes are issued until the window is full.
+            while (pendingCount > 0) {
+                is_operation_result r = reapPendingPageWrite();
+                if (r == IS_OP_RETRY)
+                    break;                          // the oldest ack is not in yet
+                if (r == IS_OP_ERROR) {
+                    writeState = WRITE_ERROR;
+                    session_status = fwUpdate::ERR_FLASH_WRITE_FAILURE;
+                    return writeState;
                 }
             }
+            if (pendingCount >= writeWindow)
+                return writeState;                  // window full; give the rotation back
 
             switch (process_hex_stream(*imgStream)) {
                 case IS_OP_OK:  // normal operation, and still more data to process
@@ -1665,6 +1704,11 @@ ISBFirmwareUpdater::writeState_t ISBFirmwareUpdater::writeFlash_step(uint32_t ti
             break;
         case WRITE_FINALIZE:
             fwUpdate_sendProgress(IS_LOG_LEVEL_DEBUG, "Finalizing flash write.");
+            if (drainPendingPageWrite() != IS_OP_OK) {
+                writeState = WRITE_ERROR;
+                session_status = fwUpdate::ERR_FLASH_WRITE_FAILURE;
+                return writeState;
+            }
             writeState = WRITE_DONE;
             break;
         case WRITE_DONE:
