@@ -41,7 +41,7 @@ TEST(MagCalCoverage, WireLayoutIsStable)
     EXPECT_EQ(offsetof(mag_cal_coverage_t, normErrPct), 35u);
     EXPECT_EQ(offsetof(mag_cal_coverage_t, required), 36u);
     EXPECT_EQ(offsetof(mag_cal_coverage_t, cells), 52u);
-    EXPECT_EQ((int)DID_MAG_CAL_COVERAGE, 113);
+    EXPECT_EQ((int)DID_MAG_CAL_COVERAGE, 116);
 }
 
 TEST(MagCalCoverage, CellCenterRoundTripsThroughIndex)

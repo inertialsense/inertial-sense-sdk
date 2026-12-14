@@ -196,11 +196,13 @@ typedef uint32_t eDataIDs;
 #define DID_EXT_AIDING_HEADING          (eDataIDs)110   /**< (ext_aiding_heading_t) External aiding heading observation, input to the INS/EKF */
 #define DID_EXT_AIDING_ATTITUDE         (eDataIDs)111   /**< (ext_aiding_attitude_t) External aiding attitude observation, input to the INS/EKF */
 #define DID_EXT_IMU                     (eDataIDs)112   /**< (imu_t) External IMU (gyro/accel) input. Not currently fused by the INS/EKF; reserved for a future consistency-check or blended time-update path. */
+#define DID_EXT_AIDING_PIMU             (eDataIDs)113   /**< (pimu_t) External preintegrated IMU input. NOT IMPLEMENTED: accepted but not used by the INS/EKF. Reserved until a customer requires it. */
 // RESERVED: a future consolidated external-aiding message (DID + sub-ID + SID-dependent payload,
 // covering position/velocity/speed/heading/attitude/IMU/config with full covariance) was proposed
 // under SN-7740. The flat DIDs above are the initial subset; see SN-7740 before adding more.
 
-#define DID_MAG_CAL_COVERAGE            (eDataIDs)113   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
+// DIDs 114 and 115 are unassigned, kept free for further external aiding DIDs.
+#define DID_MAG_CAL_COVERAGE            (eDataIDs)116   /**< (mag_cal_coverage_t) Magnetometer calibration lifecycle, quality and sensor-frame sample coverage map. Read-only; supersedes DID_MAG_CAL.progress for monitoring a recalibration. */
 
 #define DID_GNSS1_STATUS                (eDataIDs)117 /**< (gnss_status_t) GNSS 1 receiver status and diagnostics: lifecycle phase, init progress, faults, satellite summary, receiver type/firmware. */
 #define DID_GNSS2_STATUS                (eDataIDs)118 /**< (gnss_status_t) GNSS 2 receiver status and diagnostics. See DID_GNSS1_STATUS. */
@@ -2036,8 +2038,8 @@ typedef struct PACKED
 #define RMC_BITS_EXT_AIDING_DIR_SPEED   0x0100000000000000
 #define RMC_BITS_EXT_AIDING_HEADING     0x0200000000000000
 #define RMC_BITS_EXT_AIDING_ATTITUDE    0x0400000000000000
-// NOTE: DID_EXT_IMU has no RMC bit - out of free bits below RMC_BITS_EVENT (RMC_BITS_MASK
-// excludes the top nibble, so bits 60+ aren't usable here). It is writable/pollable but not
+// NOTE: DID_EXT_IMU and DID_EXT_AIDING_PIMU have no RMC bit - out of free bits below RMC_BITS_EVENT (RMC_BITS_MASK
+// excludes the top nibble, so bits 60+ aren't usable here). They are writable/pollable but not
 // relayed for logging the way the other external aiding DIDs are. Free a bit here if that's needed.
 
 #define RMC_BITS_EVENT                  0x0800000000000000
@@ -2522,7 +2524,7 @@ enum eMagCalState
 /** @brief (DID_MAG_CAL) Magnetometer Calibration command/status. Write state with a MAG_CAL_STATE_* command to start/stop a recalibration; read back state/progress/declination to monitor it. */
 typedef struct PACKED
 {
-    uint32_t                    state;          //!< Mag recalibration command/status.  COMMANDS: 1=multi-axis, 2=single-axis, 101=abort, STATUS: 200=running, 201=done (see eMagCalState)
+    uint32_t                    state;          //!< Mag recalibration command/status.  COMMANDS: 1=multi-axis, 2=single-axis, 3=multi-axis extended, 4=multi-axis manual, 5=multi-axis classic, 101=abort, 102=finish, STATUS: 200=running, 201=done, 202=mode not supported (see eMagCalState)
 
     float                       progress;       //!< (%) Mag recalibration progress indicator: 0-100. Derived from DID_MAG_CAL_COVERAGE.progressPct: reaches 100 only once the calibration has been applied (state 201).
 
@@ -2920,8 +2922,8 @@ enum eInfieldCalState
     INFIELD_CAL_STATE_CMD_INIT_ZERO_ATTITUDE_IMU                = 5,   //!< Zero gyro and accel biases.  Zero (level) INS attitude by adjusting INS rotation.
     INFIELD_CAL_STATE_CMD_INIT_ZERO_ATTITUDE_GYRO               = 6,   //!< Zero only gyro  biases.  Zero (level) INS attitude by adjusting INS rotation.
     INFIELD_CAL_STATE_CMD_INIT_ZERO_ATTITUDE_ACCEL              = 7,   //!< Zero only accel biases.  Zero (level) INS attitude by adjusting INS rotation.
-    INFIELD_CAL_STATE_CMD_INIT_OPTION_DISABLE_MOTION_DETECT     = 0x00010000,  //!< Bitwise AND this with the above init commands to disable motion detection during sampling (allow for more tolerant sampling).
-    INFIELD_CAL_STATE_CMD_INIT_OPTION_DISABLE_REQUIRE_VERTIAL   = 0x00020000,  //!< Bitwise AND this with the above init commands to disable vertical alignment requirement for accelerometer bias calibration (allow for more tolerant sampling).
+    INFIELD_CAL_STATE_CMD_INIT_OPTION_DISABLE_MOTION_DETECT     = 0x00010000,  //!< Bitwise OR this with the above init commands to disable motion detection during sampling (allow for more tolerant sampling).
+    INFIELD_CAL_STATE_CMD_INIT_OPTION_DISABLE_REQUIRE_VERTIAL   = 0x00020000,  //!< Bitwise OR this with the above init commands to disable vertical alignment requirement for accelerometer bias calibration (allow for more tolerant sampling).
 
     /** Sample and End Commands: */
     INFIELD_CAL_STATE_CMD_START_SAMPLE                          = 8,   //!< Initiate 5 second sensor sampling and averaging.  Run for each orientation and 180 degree yaw rotation.
@@ -5811,6 +5813,7 @@ typedef union PACKED
     ext_aiding_heading_t            extAidingHeading;  //!< DID_EXT_AIDING_HEADING
     ext_aiding_attitude_t           extAidingAttitude; //!< DID_EXT_AIDING_ATTITUDE
     imu_t                           extAidingImu;      //!< DID_EXT_IMU
+    pimu_t                          extAidingPimu;     //!< DID_EXT_AIDING_PIMU
     pos_measurement_t               posMeasurement; //!< DID_POSITION_MEASUREMENT
     pimu_t                          pImu;           //!< DID_PIMU / DID_REFERENCE_PIMU
     gnss_pos_t                      gnssPos;        //!< DID_GNSS1_POS / DID_GNSS2_POS / DID_GNSS1_RTK_POS / DID_GNSS1_RCVR_POS
