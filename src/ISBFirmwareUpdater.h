@@ -24,7 +24,12 @@
 //#define BOOTLOADER_RESPONSE_DELAY           10
 #define BOOTLOADER_REFRESH_DELAY            500    //!< minimum interval (ms) between successive ISB step refreshes
 #define MAX_VERIFY_CHUNK_SIZE               1024    //!< maximum number of bytes read back per verify-chunk request
-#define BOOTLOADER_TIMEOUT_DEFAULT          1000    //!< default timeout (ms) for an ISB command/ack exchange
+/**
+ * Default timeout (ms) for an ISB command/ack exchange. The bootloader answers promptly, so the time is spent in the
+ * link: a stop-and-wait transfer through a network relay sees round-trip stalls of well over a second, and one late
+ * acknowledgement fails the whole transfer. Matches the timeout of the legacy ISB bootloader path.
+ */
+#define BOOTLOADER_TIMEOUT_DEFAULT          3000
 #define MAX_SEND_COUNT                      510     //!< maximum number of bytes sent per ISB write command
 /*
  * ISB REPLY ALPHABET, and a TODO to decode it.
@@ -191,6 +196,7 @@ public:
     bool fwUpdate_writeToWire(fwUpdate::target_t target, uint8_t* buffer, int buff_len) override;
 
 private:
+    friend class IsbEraseAckTest;
     typedef enum {
         IS_DEV_TYPE_NONE = 0,
         IS_DEV_TYPE_SAMBA,
@@ -317,6 +323,7 @@ private:
 
     uint8_t rxWorkBuf[128]{};
     uint8_t *rxWorkBufPtr =rxWorkBuf;
+    uint32_t quietSinceMs = 0;          //!< the time (ms) from which the port has shown no received data; 0 when not draining
 
     bool doVerify = false;
     typedef enum : uint8_t {
@@ -427,6 +434,7 @@ private:
     std::deque<uint8_t>& toHost;
     uint32_t nextPortCheck = 0;
 
+    bool drainUntilQuiet(uint32_t quietMs);
     eraseState_t eraseFlash_step(uint32_t timeout = 20000);
     writeState_t writeFlash_step(uint32_t timeout = 20000);
 };

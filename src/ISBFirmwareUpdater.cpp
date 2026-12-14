@@ -33,6 +33,13 @@
 #define ISB_REBOOT_KEEPALIVE_BUDGET_MS   20000u
 
 /**
+ * Silence (ms) required on the port before the erase sequence begins. It must exceed the longest round trip to the
+ * device, so that every reply to an earlier, re-sent command has arrived and been discarded first. A link through a
+ * relay shows round trips of several hundred milliseconds.
+ */
+#define ISB_ERASE_QUIET_MS               500u
+
+/**
  * Longest the wait for a device to reach ISbl may be held open, measured from the FIRST reboot attempt
  * rather than the latest. The retry in the INITIALIZING step re-issues rebootToISB() every 10-20 s, and
  * that call restamps last_reboot -- so a bound derived from last_reboot can never expire, and a device
@@ -926,12 +933,49 @@ bool ISBFirmwareUpdater::waitForAck(const std::string& ackStr, const std::string
             return true;
         }
         rxWorkBufPtr--;
-        memmove(rxWorkBuf, rxWorkBuf+1, sizeof(rxWorkBufPtr)-1);
-        rxWorkBuf[sizeof(rxWorkBuf)-1] = 0;
+        memmove(rxWorkBuf, rxWorkBuf+1, (size_t)(rxWorkBufPtr - rxWorkBuf));
+        *rxWorkBufPtr = 0;
     }
 
     // If we're here, then we're still waiting to receive our ack string.
     return false;
+}
+
+/**
+ * Discards received bytes until the port has been silent for a given period, so that the next command's acknowledgement
+ * cannot be confused with a reply to an earlier command.
+ *
+ * The bootloader acknowledges every command with the same ".\r\n", so an acknowledgement cannot be matched to the
+ * command it answers by content. A command that was re-sent because its reply was late produces one reply per send, and
+ * the surplus replies reach the host after the exchange that caused them has completed. Left in the receive stream, a
+ * surplus reply is accepted as the acknowledgement of the next command, which leaves every following acknowledgement
+ * one command early. The period must exceed the longest round trip the link can show.
+ *
+ * This function does not block: it reads what is available, and reports whether the quiet period has elapsed. It is
+ * called repeatedly until it returns true, and then re-arms itself for the next use.
+ * @param quietMs the length of time (ms) the port must show no received data
+ * @return true if the port has been silent for quietMs and the acknowledgement work buffer has been cleared, otherwise
+ *   false (call again)
+ */
+bool ISBFirmwareUpdater::drainUntilQuiet(uint32_t quietMs) {
+    if (!device || !device->port)
+        return true;        // nothing can be received, so nothing can be stale
+
+    const uint32_t now = current_timeMs();
+    if (quietSinceMs == 0)
+        quietSinceMs = now;
+
+    uint8_t scratch[64];
+    while (portRead(device->port, scratch, sizeof(scratch)) > 0)
+        quietSinceMs = now;
+
+    if ((now - quietSinceMs) < quietMs)
+        return false;
+
+    rxWorkBufPtr = rxWorkBuf;
+    memset(rxWorkBuf, 0, sizeof(rxWorkBuf));
+    quietSinceMs = 0;
+    return true;
 }
 
 /**
@@ -949,11 +993,14 @@ ISBFirmwareUpdater::eraseState_t ISBFirmwareUpdater::eraseFlash_step(uint32_t ti
         default:
             eraseElapsed = 0;
             eraseStartedMs = 0;
+            quietSinceMs = 0;
             eraseState = ERASE_INITIALIZE;
             // fallthrough - any other state should reset back to the init state
         case ERASE_INITIALIZE:
             // load erase location
             if (eraseStartedMs == 0) {
+                if (!drainUntilQuiet(ISB_ERASE_QUIET_MS))
+                    break;      // replies to earlier commands may still be in flight; keep discarding them
                 fwUpdate_sendProgress(IS_LOG_LEVEL_DEBUG, "Initializing flash erase: " + SET_LOCATION);
                 if (sendCmd(SET_LOCATION))
                     eraseStartedMs = current_timeMs();
