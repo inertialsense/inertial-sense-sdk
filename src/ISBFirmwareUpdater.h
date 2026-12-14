@@ -5,7 +5,7 @@
  *        image over the ISB's ASCII command/ack wire protocol.
  *
  * @author Kyle Mallory on 5/29/24.
- * @copyright Copyright (c) 2024 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_ISB_FIRMWAREUPDATER_H
@@ -418,7 +418,10 @@ private:
     int issueOffset = 0;                //!< offset the next write is issued at while writes are pending; currentOffset only advances on acknowledgement
     int issueVerifyCheckSum = 0;        //!< running verify checksum including every issued write
 
-    /** @return the offset at which the next page write will be issued, accounting for unacknowledged writes */
+    /**
+     * Reports where the next page write will be issued.
+     * @return the offset of the next write, which is ahead of the committed offset while writes are unacknowledged
+     */
     int nextWriteOffset() const { return pendingCount ? issueOffset : currentOffset; }
 
     uint32_t pageWriteSeq = 0;          //!< number of page writes issued this session

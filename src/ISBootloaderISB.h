@@ -6,7 +6,7 @@
  *        (SAM-BA/DFU) level.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 

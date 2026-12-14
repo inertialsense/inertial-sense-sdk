@@ -897,9 +897,9 @@ bool ISBFirmwareUpdater::sendCmd(const std::string& cmd, int chksumPos) {
  * @param ackStr the string to look for, which indicates an acknowledgement
  * @param progressMsg a message to report when sending periodic status updates
  * @param maxTimeout the maximum number of milliseconds to wait for the acknowledgement
- * @param elapsed the number of milliseconds that have elapsed since submitting the operation that is waiting for the acknowledgement
+ * @param elapsedTime the number of milliseconds that have elapsed since submitting the operation that is waiting for the acknowledgement
  * @param progress  a calculated percentage (0-1.0) indicating a "progress" toward a timeout occurring
- * @return false if an acknowledgement has been received, otherwise false
+ * @return true if the acknowledgement has been received, otherwise false
  */
 bool ISBFirmwareUpdater::waitForAck(const std::string& ackStr, const std::string& progressMsg, uint32_t maxTimeout, uint32_t& elapsedTime, float& progress) {
     if (!device || !device->isConnected())
@@ -985,8 +985,9 @@ bool ISBFirmwareUpdater::drainUntilQuiet(uint32_t quietMs) {
 /**
  * Performs an incremental ERASE operation in a non-blocking fashion.  This function is intended to be
  * called multiple times, until it indicates that the operation has been completed.
- * @returns a fwUpdate::update_status_e type; a IN_PROGRESS or FINALIZING indicates that the
- *   operation is still in progress.
+ * @param timeout the maximum number of milliseconds to wait for each acknowledgement
+ * @return the erase state reached; ERASE_DONE indicates that the operation has finished, any other
+ *   value that it is still in progress.
  */
 ISBFirmwareUpdater::eraseState_t ISBFirmwareUpdater::eraseFlash_step(uint32_t timeout) {
     static const std::string SET_LOCATION = ":03000006030000F4CC";
@@ -1230,7 +1231,9 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     }
 
     if (!portWriteAndWaitForTimeout(device->port, record, recordLength, (unsigned char *) ".\r\n", 3, BOOTLOADER_TIMEOUT_DEFAULT)) {
-        fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write record to device (page %d, offset 0x%04X, %u bytes)", currentPage, currentOffset, byteCount);
+        fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR,
+                                       "(ISB) Error in upload_hex_page(): Failed to write record to device (page %d, offset 0x%04X, %u bytes)",
+                                       currentPage, currentOffset, byteCount);
         return IS_OP_ERROR;
     }
 
@@ -1241,6 +1244,13 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     return IS_OP_OK;
 }
 
+/**
+ * Waits until every unacknowledged page write has been acknowledged and committed.
+ *
+ * Repeatedly reaps the oldest pending write, yielding briefly while its acknowledgement has not arrived, so the
+ * window is empty on return and the committed offset and verify checksum are current.
+ * @return IS_OP_OK when no write remains pending, or IS_OP_ERROR if a pending write timed out
+ */
 is_operation_result ISBFirmwareUpdater::drainPendingPageWrite()
 {
     while (pendingCount > 0) {
@@ -1251,6 +1261,14 @@ is_operation_result ISBFirmwareUpdater::drainPendingPageWrite()
     return IS_OP_OK;
 }
 
+/**
+ * Collects the acknowledgement of the oldest pending page write, if it has arrived.
+ *
+ * On an acknowledgement the write is committed (byte count, offset and verify checksum) and removed from the
+ * window. If its deadline passes first, the write is reported with its retained context and the window is reset.
+ * @return IS_OP_OK if nothing was pending or the oldest write was acknowledged, IS_OP_RETRY if it is still
+ *   outstanding, or IS_OP_ERROR if it timed out
+ */
 is_operation_result ISBFirmwareUpdater::reapPendingPageWrite()
 {
     if (pendingCount == 0)
@@ -1297,6 +1315,16 @@ void ISBFirmwareUpdater::resetPendingPageWrites()
     writeWindow = (device && device->port && portClass(device->port) == PORT_TYPE__TCP) ? ISB_WRITE_WINDOW_TCP : 1;
 }
 
+/**
+ * Sends a run of hex characters to the device as page-write records, splitting it at the end of the current page.
+ *
+ * A run that crosses the page boundary writes the part that fits as a blocking exchange, then issues the remainder
+ * through the pipelined path, since nothing after the final write depends on its commit landing before return.
+ * @param hexData the hex characters of the payload
+ * @param charCount the number of hex characters in hexData (two per byte), at most MAX_SEND_COUNT
+ * @param dataSent set to true if at least one record was written or issued
+ * @return IS_OP_OK on success, IS_OP_ERROR if charCount is too large, the page split is invalid, or a write fails
+ */
 is_operation_result ISBFirmwareUpdater::upload_hex(unsigned char* hexData, uint16_t charCount, bool& dataSent)
 {
     dataSent = false;
@@ -1636,7 +1664,9 @@ uint32_t ISBFirmwareUpdater::getWritableFlashTopAddress() {
 /**
  * Processes an Intel hex file, one chunk/line at a time. This function is meant to be called
  * repeatedly (in a step/thread, minimal-blocking fashion) until the entire file is processed.
- * @return true if the entire file has been processed, otherwise false (repeat until true)
+ * @param timeout the maximum number of milliseconds to wait for each acknowledgement
+ * @return the write state reached; WRITE_DONE indicates that the entire file has been processed,
+ *   any other value that the call should be repeated.
  */
 ISBFirmwareUpdater::writeState_t ISBFirmwareUpdater::writeFlash_step(uint32_t timeout) {
     switch (writeState) {

@@ -114,7 +114,10 @@ protected:
      */
     void setOffset(int offset) { updater_->currentOffset = offset; }
 
-    /** @return the committed load offset */
+    /**
+     * Reports the offset that has been committed by acknowledged writes.
+     * @return the committed load offset
+     */
     int offset() const { return updater_->currentOffset; }
 
     /**
@@ -135,13 +138,22 @@ protected:
      */
     void setWindow(int depth) { updater_->writeWindow = depth; }
 
-    /** @return the window depth chosen for this link */
+    /**
+     * Reports the number of page writes the updater allows in flight.
+     * @return the window depth chosen for this link
+     */
     int window() const { return updater_->writeWindow; }
 
-    /** @return the number of writes issued and not yet acknowledged */
+    /**
+     * Reports the page writes that are awaiting an acknowledgement.
+     * @return the number of writes issued and not yet acknowledged
+     */
     int pending() const { return updater_->pendingCount; }
 
-    /** @return the running verify checksum committed so far */
+    /**
+     * Reports the verify checksum accumulated over acknowledged writes.
+     * @return the running verify checksum committed so far
+     */
     int committedVerify() const { return updater_->verifyCheckSum; }
 
     /** Selects the window depth the updater would choose for its link. */

@@ -6,7 +6,7 @@
  *        lifecycle (start/poll/cancel/join) and callback contract.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 
@@ -223,20 +223,6 @@ public:
         std::vector<confirm_bootload_t>*        updatesPending = NULL
     );
 
-    /**
-     * Drives every device on the given ports (and any DFU devices found via libusb) through
-     * however many reboot/flash steps are needed to reach an up-to-date application image,
-     * running one worker thread per device/port and joining them all before returning.
-     * @param comPorts the serial ports to consider; ports not connected at call time are ignored
-     * @param force_isb_update if true, force an ISB bootloader update even if the version already appears compatible
-     * @param baudRate the serial baud rate to use for the update
-     * @param firmware candidate firmware/bootloader image paths for every supported target
-     * @param uploadProgress callback invoked to report download progress; also polled for cancellation
-     * @param verifyProgress callback invoked to report verify progress
-     * @param infoProgress callback invoked to report status/log messages
-     * @param waitAction optional callback invoked on every poll iteration (e.g. to pump a UI event loop); may be NULL
-     * @return IS_OP_OK if at least one device updated successfully and none failed, IS_OP_CANCELLED if cancelled via a progress callback, otherwise the first error encountered
-     */
     static is_operation_result update(
         std::vector<std::string>&               comPorts,
         bool                                    force_isb_update,
@@ -304,7 +290,10 @@ private:
     static fwUpdate::pfnStatusCb m_infoProgress;
     static void (*m_waitAction)();
 
-    /** How long the update phase keeps waiting for a unit sent into the ROM bootloader to appear as a DFU device. Long enough for a person to power cycle a unit whose ROM bootloader did not come up. */
+    /**
+     * How long the update phase keeps waiting for a unit sent into the ROM bootloader to appear as a DFU device.
+     * Long enough for a person to power cycle a unit whose ROM bootloader did not come up.
+     */
     static constexpr uint32_t ROM_DFU_ENUMERATION_WAIT_MS = 60000;
 
     static uint32_t m_timeStart;

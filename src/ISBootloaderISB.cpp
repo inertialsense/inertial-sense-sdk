@@ -1,15 +1,21 @@
 /**
  * @file ISBootloaderISB.cpp
+ * @brief Inertial Sense routines for updating application images using the ISB (Inertial Sense Bootloader)
+ *        protocol
+ *
+ * Implements the legacy ISB bootloader session: handshake and version query, navigation up to the application or
+ * down to the ROM bootloader (SAM-BA/DFU), and the page-oriented erase, write and verify of an Intel-HEX image
+ * over a serial port. It cooperates with the thread driver, which sequences these steps across devices.
+ *
  * @author Dave Cutting
- * @brief Inertial Sense routines for updating application images 
- *  using ISB (Inertial Sense Bootloader) protocol
- *  
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
+ *            license text below.
  */
 
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -227,6 +233,16 @@ is_operation_result cISBootloaderISB::reboot_up()
     return IS_OP_OK;
 }
 
+/**
+ * Sends the unit down to the ROM bootloader (SAM-BA/DFU) when its bootloader is older than the supplied one.
+ *
+ * Unless force is set the command is sent only when the file's bootloader version is newer than the device's. The
+ * ROM-entry command is counted so the update sequence knows to wait for a DFU device to appear.
+ * @param major the major version of the bootloader image to be installed
+ * @param minor the minor version letter of the bootloader image to be installed
+ * @param force if true, send the command regardless of the versions
+ * @return IS_OP_OK if the command was sent or no update is needed, IS_OP_ERROR if no version was supplied
+ */
 is_operation_result cISBootloaderISB::reboot_down(uint8_t major, char minor, bool force)
 {
     log_more_debug(IS_LOG_FWUPDATE, "ISBootloaderISB::reboot_down()");

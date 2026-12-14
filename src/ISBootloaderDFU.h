@@ -6,7 +6,7 @@
  *        from OTP, and program an Intel-HEX image into flash.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 
@@ -139,14 +139,6 @@ public:
 
     /** @return the number of STM32 DFU-mode devices currently enumerable via libusb */
     static int get_num_devices();
-    /**
-     * Enumerates the DFU-mode devices that are present, opening each one. Identifying a device means
-     * talking to it, so a device already being programmed must not be opened again; callers pass its
-     * location in skipLocations and it is passed over untouched.
-     * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
-     * @param skipLocations if non-null, locations (see is_dfu_id::location) of devices to leave alone
-     * @return IS_OP_OK always
-     */
     static is_operation_result list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations = nullptr);
 
     /** @return false; this implementation communicates over USB/libusb, not a serial port */

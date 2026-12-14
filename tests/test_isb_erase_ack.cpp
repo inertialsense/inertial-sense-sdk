@@ -95,7 +95,10 @@ protected:
         }
     }
 
-    /** @return the updater's erase state, as 0 (location), 1 (erase), 2 (finalize), 3 (done); negative on error */
+    /**
+     * Reports how far the updater's erase sequence has progressed.
+     * @return the erase state, as 0 (location), 1 (erase), 2 (finalize), 3 (done); negative on error
+     */
     int state() const { return (int)updater_->eraseState; }
 
     static constexpr int LOCATION = ISBFirmwareUpdater::ERASE_INITIALIZE;   //!< the location command is outstanding
