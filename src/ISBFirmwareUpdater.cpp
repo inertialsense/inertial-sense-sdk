@@ -1127,12 +1127,20 @@ int ISBFirmwareUpdater::is_isb_read_line(ByteBufferStream& byteStream, char line
     return (int)(currentPtr - line);
 }
 
+/** Characters in a record header: ':', byte count (2), offset (4), record type (2). */
+#define ISB_RECORD_HEADER_CHARS   9
+/** Maximum hex characters of data in one record (255 bytes). */
+#define ISB_RECORD_MAX_DATA_CHARS 510
+/** Characters in a record checksum. */
+#define ISB_RECORD_CHECKSUM_CHARS 2
+
 /**
  * Formats and sends a single record (upto 255 bytes, or 510 characters) of HEX data to the
  * receiving device on the current page, and waits for confirmation back that the data was
  * successfully received.
  * @param hexData the hex data (a string of hexadecimal digits)
  * @param byteCount the number of binary bytes the hexData string represents (should be strlen(hexData) / 2)
+ * @param pipelined if true, the write is issued without waiting for its acknowledgement
  * @return is_operation_result IS_OP_OK if no error, otherwise IS_OP_ERROR
  */
 is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, uint8_t byteCount, bool pipelined)
@@ -1148,26 +1156,20 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     if (drainPendingPageWrite() != IS_OP_OK)
         return IS_OP_ERROR;
 
+    // The header, hex data and checksum are assembled into one buffer and sent with a single write, so
+    // a stream transport such as TCP carries the record as one burst rather than three small segments
+    // that each wait on the peer's acknowledgement of the previous one.
+    unsigned char record[ISB_RECORD_HEADER_CHARS + ISB_RECORD_MAX_DATA_CHARS + ISB_RECORD_CHECKSUM_CHARS + 1];
+
     // create a program request with just the hex characters that will fit on this page
-    unsigned char programLine[12];
-    SNPRINTF((char*)programLine, 12, ":%02X%04X00", byteCount, currentOffset);
-    size_t count = strlen((char*)programLine);
-    if (portWrite(device->port, programLine, count) != (int)count)
-    {
-        fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write start page");
-        return IS_OP_ERROR;
-    }
+    SNPRINTF((char*)record, ISB_RECORD_HEADER_CHARS + 1, ":%02X%04X00", byteCount, currentOffset);
 
     // add the previously written chars to the checksum
-    int checkSum = checksum(0, programLine, 1, 9, 0, 0);
+    int checkSum = checksum(0, record, 1, ISB_RECORD_HEADER_CHARS, 0, 0);
 
-    // write all of the hex chars
+    // append all of the hex chars
     int charsForThisPage = byteCount * 2;
-    if (portWrite(device->port, hexData, charsForThisPage) != charsForThisPage)
-    {
-        fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write data to device");
-        return IS_OP_ERROR;
-    }
+    memcpy(record + ISB_RECORD_HEADER_CHARS, hexData, charsForThisPage);
 
     int newVerifyChecksum = verifyCheckSum;
 
@@ -1178,8 +1180,9 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
     }
 
     checkSum = checksum(checkSum, hexData, 0, charsForThisPage, 0, 1);
-    unsigned char checkSumHex[3];
-    SNPRINTF((char*)checkSumHex, 3, "%02X", checkSum);
+    unsigned char* checkSumHex = record + ISB_RECORD_HEADER_CHARS + charsForThisPage;
+    SNPRINTF((char*)checkSumHex, ISB_RECORD_CHECKSUM_CHARS + 1, "%02X", checkSum);
+    const int recordLength = ISB_RECORD_HEADER_CHARS + charsForThisPage + ISB_RECORD_CHECKSUM_CHARS;
 
     if (pipelined && ISB_PIPELINED_PAGE_WRITES) {
         // Issue the write and return WITHOUT waiting. reapPendingPageWrite() collects the ack at the top
@@ -1189,8 +1192,8 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
         // The commit is deferred with it: currentOffset is what the NEXT page's header is built from, so
         // advancing it before the device has accepted this page would silently write the following page
         // to the wrong offset on a NAK.
-        if (portWrite(device->port, checkSumHex, 2) != 2) {
-            fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write checksum to device");
+        if (portWrite(device->port, record, recordLength) != recordLength) {
+            fwUpdate_sendProgress(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write record to device");
             return IS_OP_ERROR;
         }
 
@@ -1205,8 +1208,8 @@ is_operation_result ISBFirmwareUpdater::upload_hex_page(unsigned char* hexData, 
         return IS_OP_OK;
     }
 
-    if (!portWriteAndWaitForTimeout(device->port, checkSumHex, 2, (unsigned char *) ".\r\n", 3, BOOTLOADER_TIMEOUT_DEFAULT)) {
-        fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write checksum to device (page %d, offset 0x%04X, %u bytes)", currentPage, currentOffset, byteCount);
+    if (!portWriteAndWaitForTimeout(device->port, record, recordLength, (unsigned char *) ".\r\n", 3, BOOTLOADER_TIMEOUT_DEFAULT)) {
+        fwUpdate_sendProgressFormatted(IS_LOG_LEVEL_ERROR, "(ISB) Error in upload_hex_page(): Failed to write record to device (page %d, offset 0x%04X, %u bytes)", currentPage, currentOffset, byteCount);
         return IS_OP_ERROR;
     }
 

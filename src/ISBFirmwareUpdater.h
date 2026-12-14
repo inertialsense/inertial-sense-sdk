@@ -197,6 +197,7 @@ public:
 
 private:
     friend class IsbEraseAckTest;
+    friend class IsbPageWriteTest;
     typedef enum {
         IS_DEV_TYPE_NONE = 0,
         IS_DEV_TYPE_SAMBA,
