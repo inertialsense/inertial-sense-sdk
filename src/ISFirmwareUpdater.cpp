@@ -1283,7 +1283,8 @@ void ISFirmwareUpdater::cmd_SetTarget(ISFwUpdaterCmd& cmd) {
  * @param cmd the state for this command, which includes arguments, status, and result codes, etc.
  * This command accepts the following arguments:
  *     timeout [required] :: the number of milliseconds to wait for a response from the requested target (defaults to 0ms, or no wait)
- *     interval [optional] :: the number of milliseconds between re-request attempts, while waiting for a response (0ms (default) mean do not send any additional re-requests)
+ *     interval [optional] :: the number of milliseconds between re-request attempts, while waiting for a response (defaults to 1000ms; 0ms means do not send any additional re-requests,
+ *         which cannot verify a target that was just updated, so the command then fails at the timeout)
  *     on_timeout [optional] :: a label to jump to in the event that the timeout occurs waiting for the device
  *     force [optional] :: clear any existing devInfo and force a new request of VersionInfo
  */
