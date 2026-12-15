@@ -13,6 +13,7 @@
 static const cbor_field_t s_fields_config_gnss_timesync[] = {
     { 0, CBOR_T_UINT, 4, 0, offsetof(cbor_config_gnss_timesync_t, periodMs), NULL },
     { 1, CBOR_T_FLOAT, 4, 0, offsetof(cbor_config_gnss_timesync_t, userDelayS), NULL },
+    { 2, CBOR_T_BOOL, 1, 0, offsetof(cbor_config_gnss_timesync_t, ppsOutputEnabled), NULL },
 };
 static const cbor_schema_t s_schema_config_gnss_timesync = { s_fields_config_gnss_timesync, sizeof(s_fields_config_gnss_timesync) / sizeof(s_fields_config_gnss_timesync[0]) };
 
@@ -287,6 +288,7 @@ const cbor_schema_t g_cborSchema_CONFIG_GNSS_imx = { s_fields_config_gnss_imx, s
 static const cbor_field_t s_fields_config_gnss_gpx_timesync[] = {
     { 0, CBOR_T_UINT, 4, 0, offsetof(cbor_config_gnss_timesync_t, periodMs), NULL },
     { 1, CBOR_T_FLOAT, 4, 0, offsetof(cbor_config_gnss_timesync_t, userDelayS), NULL },
+    { 2, CBOR_T_BOOL, 1, 0, offsetof(cbor_config_gnss_timesync_t, ppsOutputEnabled), NULL },
 };
 static const cbor_schema_t s_schema_config_gnss_gpx_timesync = { s_fields_config_gnss_gpx_timesync, sizeof(s_fields_config_gnss_gpx_timesync) / sizeof(s_fields_config_gnss_gpx_timesync[0]) };
 
@@ -392,6 +394,7 @@ const cbor_config_gnss_t g_cborDefaults_CONFIG_GNSS = {
     .primaryReceiver = 0,
     .timeSync.periodMs = 1000,
     .timeSync.userDelayS = 0,
+    .timeSync.ppsOutputEnabled = 1,
     .externalAiding.fixedLatency = 0,
     .Receivers.fusionEnabled = 1,
     .Receivers.satSignals = 5119,
@@ -444,8 +447,8 @@ const cbor_config_gnss_t g_cborDefaults_CONFIG_GNSS = {
     .Rtk.BaseOutput[CBOR_BASE_STREAM_GNSS2_RTCM3].usb = 0,
 };
 
-const uint8_t g_cborDefaultFixed_CONFIG_GNSS[69] = {
-    1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+const uint8_t g_cborDefaultFixed_CONFIG_GNSS[70] = {
+    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 };
 
 
@@ -455,6 +458,7 @@ const cbor_registry_name_t g_cborNames_CONFIG_GNSS[CBOR_CONFIG_GNSS_NAME_COUNT] 
     { 0x0002, "timeSync" },
     { 0x0000, "periodMs" },
     { 0x0001, "userDelayS" },
+    { 0x0002, "ppsOutputEnabled" },
     { 0x0003, "externalAiding" },
     { 0x0000, "fixedLatency" },
     { 0x0004, "Receivers" },
@@ -538,10 +542,10 @@ const cbor_registry_name_t g_cborNames_CONFIG_GNSS[CBOR_CONFIG_GNSS_NAME_COUNT] 
 };
 
 const uint16_t g_cborNameParents_CONFIG_GNSS[CBOR_CONFIG_GNSS_NAME_COUNT] = {
-    0xFFFF, 0xFFFF, 0xFFFF, 2, 2, 0xFFFF, 5, 0xFFFF, 7, 7, 7, 7, 7, 7, 7, 7,
-    7, 7, 0xFFFF, 18, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 18, 30,
-    30, 30, 30, 30, 30, 30, 30, 30, 30, 0xFFFF, 41, 41, 41, 41, 0xFFFF, 46,
-    47, 47, 47, 47, 46, 52, 52, 52, 52, 0xFFFF, 57, 57, 57, 57, 57, 57,
-    57, 64, 65, 65, 65, 65, 64, 70, 70, 70, 70, 64, 75, 75, 75, 75,
-    64, 80, 80, 80, 80,
+    0xFFFF, 0xFFFF, 0xFFFF, 2, 2, 2, 0xFFFF, 6, 0xFFFF, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 0xFFFF, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19,
+    31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 0xFFFF, 42, 42, 42, 42, 0xFFFF,
+    47, 48, 48, 48, 48, 47, 53, 53, 53, 53, 0xFFFF, 58, 58, 58, 58, 58,
+    58, 58, 65, 66, 66, 66, 66, 65, 71, 71, 71, 71, 65, 76, 76, 76,
+    76, 65, 81, 81, 81, 81,
 };
