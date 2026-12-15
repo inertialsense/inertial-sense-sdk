@@ -1,5 +1,5 @@
 /**
- * @file DeviceManager.cpp 
+ * @file DeviceManager.cpp
  * @brief ${BRIEF_DESC}
  *
  * @author Kyle Mallory on 3/4/25.
@@ -826,12 +826,18 @@ std::vector<std::pair<device_handle_t, std::string>> DeviceManager::getUpgradabl
     ISFileManager::GetAllFilesInDirectory(firmwarePath, true, "", fwImageFiles);
 
     // build a map of devInfo to files; we want to use a custom sorted map, where the map is ordered by version info
-    // Orders images newest-first. std::map requires a strict weak ordering (a bool "a before b"), so
-    // the signed result of compareFirmwareVersions() must be reduced to a bool, not used directly.
+    /**
+     * Orders firmware images newest-first. std::map requires a strict weak ordering (a bool "a before b"),
+     * so the signed result of compareFirmwareVersions() is reduced to a bool and not used directly.
+     */
     struct newestFirst_t {
-        bool operator()(const dev_info_t& a, const dev_info_t& b) const {
-            return utils::compareFirmwareVersions(a, b) > 0;
-        }
+        /**
+         * Tells whether image a sorts before image b, which is when a is the newer version.
+         * @param a the version of one image
+         * @param b the version of the other image
+         * @return true if a is a newer version than b
+         */
+        bool operator()(const dev_info_t& a, const dev_info_t& b) const { return utils::compareFirmwareVersions(a, b) > 0; }
     };
     std::map<uint16_t, std::map<dev_info_t, std::string, newestFirst_t>> fwImages;
 

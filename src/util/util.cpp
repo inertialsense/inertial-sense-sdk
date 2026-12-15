@@ -2,6 +2,10 @@
  * @file util.cpp
  * @brief General utility functions: string formatting, hardware and serial-number names, UUIDs, and time conversions.
  *
+ * Implements the utils namespace declared in util.h, including the dev_info_t helpers that parse, format and compare
+ * firmware versions (such as compareFirmwareVersions(), which the firmware updater and the device manager use to decide
+ * whether an image is newer than a device's firmware).
+ *
  * @author Kyle Mallory on 3/14/24.
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
@@ -948,10 +952,11 @@ bool utils::devInfoVersionMatch(const dev_info_t &info1, const dev_info_t &info2
 }
 
 /**
- * Compares the full firmware version of two dev_info_t structs. See the three-argument overload.
+ * Compares the full firmware version (firmwareVer[0..3], build date/time, build key and build type) of
+ * two dev_info_t structs. Equivalent to compareFirmwareVersions(a, b, 0xFFFF).
  * @param a dev_info_t representing a particular firmware version
  * @param b dev_info_t representing a particular firmware version
- * @return 0 if A and B are equal, >0 if A > B, and <0 if A < B. Only the sign is a reliable ordering.
+ * @return 0 if a and b are equal, >0 if a > b, and <0 if a < b. Only the sign is a reliable ordering.
  */
 int64_t utils::compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b) {
     return compareFirmwareVersions(a, b, 0xFFFF);
@@ -967,11 +972,10 @@ namespace {
  * @return 0 if a == b, +(1 << shift) if a > b, and -(1 << shift) if a < b
  */
 int64_t compareComponent(uint64_t a, uint64_t b, int shift) {
-    if (a == b)
-        return 0;
+    if (a == b) return 0;
     return (a > b) ? ((int64_t)1 << shift) : -((int64_t)1 << shift);
 }
-} // namespace
+}  // namespace
 
 int64_t utils::compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b, uint16_t fields) {
     int64_t result = 0;
@@ -982,15 +986,12 @@ int64_t utils::compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b,
         result += compareComponent(a.firmwareVer[2], b.firmwareVer[2], 32);
         result += compareComponent(a.firmwareVer[3], b.firmwareVer[3], 24);
 
-        if (a.buildType && b.buildType)
-            result += compareComponent(a.buildType, b.buildType, 0);
+        if (a.buildType && b.buildType) result += compareComponent(a.buildType, b.buildType, 0);
     }
 
-    if (fields & (DV_BIT_BUILD_DATE | DV_BIT_BUILD_TIME))
-        result += compareComponent(intDateTimeFromDevInfo(a), intDateTimeFromDevInfo(b), 16);
+    if (fields & (DV_BIT_BUILD_DATE | DV_BIT_BUILD_TIME)) result += compareComponent(intDateTimeFromDevInfo(a), intDateTimeFromDevInfo(b), 16);
 
-    if (fields & DV_BIT_BUILD_KEY)
-        result += compareComponent(a.buildNumber, b.buildNumber, 8);
+    if (fields & DV_BIT_BUILD_KEY) result += compareComponent(a.buildNumber, b.buildNumber, 8);
 
     return result;
 }

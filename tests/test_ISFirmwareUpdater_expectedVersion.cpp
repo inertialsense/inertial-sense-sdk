@@ -15,23 +15,23 @@
  */
 
 #include <gtest/gtest.h>
-#include "gtest_helpers.h"
 
 #include "ISDevice.h"
 #include "ISFirmwareUpdater.h"
+#include "gtest_helpers.h"
 #include "util/util.h"
 
 using namespace fwUpdate;
 
+/** Test fixture: an updater with no port or device, aimed at the IMX-5 target, whose wait command the tests drive directly. */
 class FwUpdateExpectedVersionTest : public ::testing::Test {
-protected:
-    dev_info_t devInfo{};
-    ISFwUpdateState state;
-    ISFirmwareUpdater updater{static_cast<port_handle_t>(nullptr), &devInfo, state};
+   protected:
+    dev_info_t devInfo{};                                                             //!< the device information the updater is constructed with
+    ISFwUpdateState state;                                                            //!< the update state the updater reports into
+    ISFirmwareUpdater updater{static_cast<port_handle_t>(nullptr), &devInfo, state};  //!< the updater under test
 
-    void SetUp() override {
-        updater.setTarget(TARGET_IMX5);
-    }
+    /** Aims the updater at the IMX-5 target before each test. */
+    void SetUp() override { updater.setTarget(TARGET_IMX5); }
 
     /**
      * Builds a dev_info_t holding only a firmware version.
@@ -52,9 +52,7 @@ protected:
      * Records that an image of the given version was uploaded to the current target.
      * @param imageVersion the version of the uploaded image
      */
-    void uploaded(const dev_info_t& imageVersion) {
-        updater.expectedVersions[updater.target] = { imageVersion, utils::DV_BIT_FIRMWARE_VER };
-    }
+    void uploaded(const dev_info_t& imageVersion) { updater.expectedVersions[updater.target] = {imageVersion, utils::DV_BIT_FIRMWARE_VER}; }
 
     /**
      * Makes the current target answer a version request with the given version.
@@ -82,9 +80,7 @@ protected:
      * Runs one pass of the wait command.
      * @param cmd the waitfor command
      */
-    void wait(ISFwUpdaterCmd& cmd) {
-        updater.cmd_WaitFor(cmd);
-    }
+    void wait(ISFwUpdaterCmd& cmd) { updater.cmd_WaitFor(cmd); }
 
     /**
      * Runs the first pass of the wait, then forces its timeout to have elapsed and runs it again.
@@ -99,9 +95,7 @@ protected:
     /**
      * @return true if no uploaded version is waiting to be verified
      */
-    bool nothingToVerify() const {
-        return updater.expectedVersions.empty();
-    }
+    bool nothingToVerify() const { return updater.expectedVersions.empty(); }
 };
 
 TEST_F(FwUpdateExpectedVersionTest, TargetReportingTheUploadedVersion_IsAccepted) {

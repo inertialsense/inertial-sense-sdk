@@ -2,6 +2,9 @@
  * @file util.h
  * @brief General Utility functions. Most of these functions should be static, as we don't want/need a "Util" instance running around.
  *
+ * The utils namespace holds the helpers shared across the SDK: string formatting and parsing, hardware and serial-number
+ * names, UUIDs, time conversions, and the dev_info_t helpers that parse, format and compare firmware versions.
+ *
  * @author Kyle Mallory on 3/14/24.
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */

@@ -4,6 +4,9 @@
  *
  * Also includes a few unit tests for testing utils::*
  *
+ * The tests for compareFirmwareVersions() cover each version field at its boundary values, the precedence of a higher field
+ * over every lower one, and versions parsed from strings as the firmware updater does.
+ *
  * @author Kyle Mallory on 1/18/24.
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
@@ -477,19 +480,21 @@ dev_info_t makeFw(uint8_t major, uint8_t minor, uint8_t patch, uint8_t build = 0
     d.firmwareVer[3] = build;
     return d;
 }
-}
+}  // namespace
 
+namespace {
 /**
  * Checks that lo orders strictly before hi, whichever field differs: compare(lo, hi) is negative and compare(hi, lo) positive.
  * @param lo the dev_info_t holding the lower version
  * @param hi the dev_info_t holding the higher version
  */
-static void expectOrdered(const dev_info_t& lo, const dev_info_t& hi) {
+void expectOrdered(const dev_info_t& lo, const dev_info_t& hi) {
     EXPECT_LT(utils::compareFirmwareVersions(lo, hi, utils::DV_BIT_FIRMWARE_VER), 0);
     EXPECT_GT(utils::compareFirmwareVersions(hi, lo, utils::DV_BIT_FIRMWARE_VER), 0);
     EXPECT_LT(utils::compareFirmwareVersions(lo, hi), 0);
     EXPECT_GT(utils::compareFirmwareVersions(hi, lo), 0);
 }
+}  // namespace
 
 TEST(test_utils, compareFirmwareVersions_equal_is_zero) {
     dev_info_t a = makeFw(3, 2, 1, 7);
@@ -498,10 +503,10 @@ TEST(test_utils, compareFirmwareVersions_equal_is_zero) {
 }
 
 TEST(test_utils, compareFirmwareVersions_major_minor_patch_build_ordering) {
-    expectOrdered(makeFw(2, 9, 0), makeFw(3, 0, 0));      // major
-    expectOrdered(makeFw(3, 1, 0), makeFw(3, 2, 0));      // minor
-    expectOrdered(makeFw(3, 2, 0), makeFw(3, 2, 1));      // patch
-    expectOrdered(makeFw(3, 2, 1, 5), makeFw(3, 2, 1, 6)); // build number (firmwareVer[3])
+    expectOrdered(makeFw(2, 9, 0), makeFw(3, 0, 0));        // major
+    expectOrdered(makeFw(3, 1, 0), makeFw(3, 2, 0));        // minor
+    expectOrdered(makeFw(3, 2, 0), makeFw(3, 2, 1));        // patch
+    expectOrdered(makeFw(3, 2, 1, 5), makeFw(3, 2, 1, 6));  // build number (firmwareVer[3])
 }
 
 TEST(test_utils, compareFirmwareVersions_higher_field_wins_over_lower_fields) {
@@ -526,17 +531,21 @@ TEST(test_utils, compareFirmwareVersions_swapping_arguments_flips_sign) {
 
 TEST(test_utils, compareFirmwareVersions_buildKey_and_datetime) {
     dev_info_t a = makeFw(3, 2, 0), b = makeFw(3, 2, 0);
-    a.buildNumber = 100; b.buildNumber = 101;
+    a.buildNumber = 100;
+    b.buildNumber = 101;
     EXPECT_LT(utils::compareFirmwareVersions(a, b), 0);
     EXPECT_GT(utils::compareFirmwareVersions(b, a), 0);
     // buildNumber is ignored if the caller did not select it
     EXPECT_EQ(utils::compareFirmwareVersions(a, b, utils::DV_BIT_FIRMWARE_VER), 0);
     // a difference larger than 8 bits must not be truncated away
-    a.buildNumber = 0; b.buildNumber = 256;
+    a.buildNumber = 0;
+    b.buildNumber = 256;
     EXPECT_LT(utils::compareFirmwareVersions(a, b, utils::DV_BIT_BUILD_KEY), 0);
 
     dev_info_t c = makeFw(3, 2, 0), d = makeFw(3, 2, 0);
-    c.buildYear = 25; c.buildMonth = 12; c.buildDay = 1;
+    c.buildYear = 25;
+    c.buildMonth = 12;
+    c.buildDay = 1;
     d = c;
     d.buildYear = 26;
     EXPECT_LT(utils::compareFirmwareVersions(c, d, utils::DV_BIT_BUILD_DATE | utils::DV_BIT_BUILD_TIME), 0);
@@ -551,32 +560,34 @@ TEST(test_utils, compareFirmwareVersions_parsed_versions_if_newer) {
         utils::devInfoFromString(device, dev);
         return utils::compareFirmwareVersions(img, dev, parsed);
     };
-    EXPECT_GT(cmp("v3.3.0", "v3.2.0"), 0);   // newer: install
-    EXPECT_EQ(cmp("v3.2.0", "v3.2.0"), 0);   // equal: skip
-    EXPECT_LE(cmp("v3.1.0", "v3.2.0"), 0);   // older minor: skip
-    EXPECT_LE(cmp("v3.2.0", "v3.2.1"), 0);   // older patch: skip
-    EXPECT_LE(cmp("v2.9.0", "v3.0.0"), 0);   // older major: skip
+    EXPECT_GT(cmp("v3.3.0", "v3.2.0"), 0);  // newer: install
+    EXPECT_EQ(cmp("v3.2.0", "v3.2.0"), 0);  // equal: skip
+    EXPECT_LE(cmp("v3.1.0", "v3.2.0"), 0);  // older minor: skip
+    EXPECT_LE(cmp("v3.2.0", "v3.2.1"), 0);  // older patch: skip
+    EXPECT_LE(cmp("v2.9.0", "v3.0.0"), 0);  // older major: skip
     EXPECT_LT(cmp("v3.1.0", "v3.2.0"), 0);
     EXPECT_GT(cmp("v3.2.0", "v3.1.0"), 0);
 }
 
+namespace {
 /**
  * Checks that lo orders strictly before hi when only the fields in the given mask are compared.
  * @param lo the dev_info_t holding the lower value
  * @param hi the dev_info_t holding the higher value
  * @param fields the DV_BIT_* mask of fields to compare
  */
-static void expectOrderedBy(const dev_info_t& lo, const dev_info_t& hi, uint16_t fields) {
+void expectOrderedBy(const dev_info_t& lo, const dev_info_t& hi, uint16_t fields) {
     EXPECT_LT(utils::compareFirmwareVersions(lo, hi, fields), 0);
     EXPECT_GT(utils::compareFirmwareVersions(hi, lo, fields), 0);
     EXPECT_EQ(utils::compareFirmwareVersions(lo, lo, fields), 0);
     EXPECT_EQ(utils::compareFirmwareVersions(hi, hi, fields), 0);
 }
+}  // namespace
 
 /** Each version field alone orders correctly at its lowest, highest and 8-bit boundary values. */
 TEST(test_utils, compareFirmwareVersions_each_field_at_boundaries) {
     for (int field = 0; field < 4; field++) {
-        const uint8_t pairs[][2] = { {0, 1}, {1, 2}, {254, 255}, {0, 255} };
+        const uint8_t pairs[][2] = {{0, 1}, {1, 2}, {254, 255}, {0, 255}};
         for (const auto& p : pairs) {
             dev_info_t lo = makeFw(3, 2, 1, 7), hi = lo;
             lo.firmwareVer[field] = p[0];
@@ -603,27 +614,49 @@ TEST(test_utils, compareFirmwareVersions_field_selection_and_wide_values) {
     EXPECT_EQ(utils::compareFirmwareVersions(a, b, 0), 0);
     EXPECT_EQ(utils::compareFirmwareVersions(a, b, utils::DV_BIT_BUILD_KEY), 0);
 
-    a.buildNumber = 0x00FFFFFF; b.buildNumber = 0x01000000;
+    a.buildNumber = 0x00FFFFFF;
+    b.buildNumber = 0x01000000;
     expectOrderedBy(a, b, utils::DV_BIT_BUILD_KEY);
-    a.buildNumber = 0xFFFFFFFE; b.buildNumber = 0xFFFFFFFF;
+    a.buildNumber = 0xFFFFFFFE;
+    b.buildNumber = 0xFFFFFFFF;
     expectOrderedBy(a, b, utils::DV_BIT_BUILD_KEY);
 }
 
 /** Build date and build time order independently, including a time difference that crosses a date boundary. */
 TEST(test_utils, compareFirmwareVersions_date_and_time_fields) {
     dev_info_t a = makeFw(3, 2, 1), b = makeFw(3, 2, 1);
-    a.buildYear = 26; a.buildMonth = 11; a.buildDay = 15; a.buildHour = 5; a.buildMinute = 10; a.buildSecond = 30;
+    a.buildYear = 26;
+    a.buildMonth = 11;
+    a.buildDay = 15;
+    a.buildHour = 5;
+    a.buildMinute = 10;
+    a.buildSecond = 30;
     b = a;
     const uint16_t dt = utils::DV_BIT_BUILD_DATE | utils::DV_BIT_BUILD_TIME;
 
-    b.buildSecond = 31;  expectOrderedBy(a, b, dt);
-    b = a; b.buildMinute = 11;  expectOrderedBy(a, b, dt);
-    b = a; b.buildHour = 6;     expectOrderedBy(a, b, dt);
-    b = a; b.buildDay = 16;     expectOrderedBy(a, b, dt);
-    b = a; b.buildMonth = 12;   expectOrderedBy(a, b, dt);
-    b = a; b.buildYear = 27;    expectOrderedBy(a, b, dt);
+    b.buildSecond = 31;
+    expectOrderedBy(a, b, dt);
+    b = a;
+    b.buildMinute = 11;
+    expectOrderedBy(a, b, dt);
+    b = a;
+    b.buildHour = 6;
+    expectOrderedBy(a, b, dt);
+    b = a;
+    b.buildDay = 16;
+    expectOrderedBy(a, b, dt);
+    b = a;
+    b.buildMonth = 12;
+    expectOrderedBy(a, b, dt);
+    b = a;
+    b.buildYear = 27;
+    expectOrderedBy(a, b, dt);
     // A later date outranks an earlier time of day.
-    b = a; b.buildDay = 16; b.buildHour = 0; b.buildMinute = 0; b.buildSecond = 0;
+    b = a;
+    b.buildDay = 16;
+    b.buildHour = 0;
+    b.buildMinute = 0;
+    b.buildSecond = 0;
     expectOrderedBy(a, b, dt);
 }
 
@@ -665,13 +698,13 @@ TEST(test_utils, compareFirmwareVersions_parsed_ticket_scenarios) {
         utils::devInfoFromString(device, dev);
         return utils::compareFirmwareVersions(img, dev, parsed);
     };
-    EXPECT_LT(cmp("v3.1.9-snap.200", "v3.2.0-snap.1"), 0);   // older minor, large snap number
-    EXPECT_LT(cmp("v2.9.9-snap.255", "v3.0.0-snap.0"), 0);   // older major, everything else larger
-    EXPECT_GT(cmp("v4.0.0-snap.1", "v3.255.255-snap.255"), 0); // higher major wins
-    EXPECT_GT(cmp("v3.2.1-snap.96", "v3.2.1-snap.95"), 0);   // newer snapshot
-    EXPECT_EQ(cmp("v3.2.1-snap.95", "v3.2.1-snap.95"), 0);   // same snapshot
-    EXPECT_LT(cmp("v3.2.1-snap.94", "v3.2.1-snap.95"), 0);   // older snapshot
-    EXPECT_LT(cmp("v3.2.0-snap.88", "v3.2.1-snap.95"), 0);   // the hardware case: older patch
-    EXPECT_GT(cmp("v3.2.1-snap.255", "v3.2.1-snap.254"), 0); // top of the 8-bit range
+    EXPECT_LT(cmp("v3.1.9-snap.200", "v3.2.0-snap.1"), 0);      // older minor, large snap number
+    EXPECT_LT(cmp("v2.9.9-snap.255", "v3.0.0-snap.0"), 0);      // older major, everything else larger
+    EXPECT_GT(cmp("v4.0.0-snap.1", "v3.255.255-snap.255"), 0);  // higher major wins
+    EXPECT_GT(cmp("v3.2.1-snap.96", "v3.2.1-snap.95"), 0);      // newer snapshot
+    EXPECT_EQ(cmp("v3.2.1-snap.95", "v3.2.1-snap.95"), 0);      // same snapshot
+    EXPECT_LT(cmp("v3.2.1-snap.94", "v3.2.1-snap.95"), 0);      // older snapshot
+    EXPECT_LT(cmp("v3.2.0-snap.88", "v3.2.1-snap.95"), 0);      // the hardware case: older patch
+    EXPECT_GT(cmp("v3.2.1-snap.255", "v3.2.1-snap.254"), 0);    // top of the 8-bit range
     EXPECT_GT(cmp("v3.2.1-snap.1", "v3.2.1-snap.0"), 0);
 }

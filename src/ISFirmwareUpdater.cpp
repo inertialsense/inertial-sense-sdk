@@ -11,6 +11,12 @@
  * probes each new port on behalf of every updater at once. The cost of a new port therefore does not grow with the
  * number of devices being updated.
  *
+ * ISFirmwareUpdater turns a package manifest (or a single image) into a sequence of commands such as target, upload,
+ * reset and waitfor, and runs them one step at a time from step(). Each upload resolves the update policy of its step
+ * (skip, if-newer or force), uploads the image over the fwUpdate protocol, and records the version the target must
+ * report afterwards. A waitfor then accepts the target only when it reports that version, so an update that did not take
+ * ends in an error.
+ *
  * @author Kyle Mallory on 8/18/23.
  * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
@@ -1269,13 +1275,12 @@ void ISFirmwareUpdater::cmd_SetTarget(ISFwUpdaterCmd& cmd) {
     }
 }
 
-
 /**
  * @brief processes the manifest command "waitfor" which suspends execution of all other commands until the current target responds
  * to a VersionInfo request or times-out waiting.
  * If an image was uploaded to the target, the wait only completes when the target responds with that image's version; if the
  * timeout elapses before it does, the command fails (it is never diverted by on_timeout, which is for absent targets).
- * @param args a set of positional arguments
+ * @param cmd the state for this command, which includes arguments, status, and result codes, etc.
  * This command accepts the following arguments:
  *     timeout [required] :: the number of milliseconds to wait for a response from the requested target (defaults to 0ms, or no wait)
  *     interval [optional] :: the number of milliseconds between re-request attempts, while waiting for a response (0ms (default) mean do not send any additional re-requests)
@@ -1308,13 +1313,11 @@ void ISFirmwareUpdater::cmd_WaitFor(ISFwUpdaterCmd& cmd) {
     // If an image was uploaded to this target, the target must report that image's version. A response that
     // doesn't (e.g. it has not yet rebooted into the new image) is not accepted; we keep asking until the timeout.
     auto expected = expectedVersions.find(target);
-    const bool versionMismatch = targetResponded && (expected != expectedVersions.end()) &&
-                                 (utils::compareFirmwareVersions(expected->second.info, *target_devInfo, expected->second.fields) != 0);
+    const bool versionMismatch = targetResponded && (expected != expectedVersions.end()) && (utils::compareFirmwareVersions(expected->second.info, *target_devInfo, expected->second.fields) != 0);
 
     if (targetResponded && !versionMismatch) {
         // SUCCESS
-        if (expected != expectedVersions.end())
-            expectedVersions.erase(expected);
+        if (expected != expectedVersions.end()) expectedVersions.erase(expected);
         cmd.status = ISFwUpdaterCmd::CMD_SUCCESS;
         cmd.resultMsg = "Received response from target.";
         pingInterval = 1000;       //!< delay between attempts to communicate with a target device
@@ -1330,8 +1333,8 @@ void ISFirmwareUpdater::cmd_WaitFor(ISFwUpdaterCmd& cmd) {
             const bool heard = ((remoteDevInfoTargetId & fwUpdate::TARGET_TYPE_MASK) == (target & fwUpdate::TARGET_TYPE_MASK));
             cmd.status = ISFwUpdaterCmd::CMD_ERROR;
             cmd.resultMsg = utils::string_format("Update failed: %s %s, but firmware %s was uploaded.", fwUpdate_getTargetName(target),
-                heard ? ("reports firmware " + utils::devInfoToString(remoteDevInfo, utils::DV_BIT_FIRMWARE_VER)).c_str() : "did not respond",
-                utils::devInfoToString(expected->second.info, utils::DV_BIT_FIRMWARE_VER).c_str());
+                                                 heard ? ("reports firmware " + utils::devInfoToString(remoteDevInfo, utils::DV_BIT_FIRMWARE_VER)).c_str() : "did not respond",
+                                                 utils::devInfoToString(expected->second.info, utils::DV_BIT_FIRMWARE_VER).c_str());
             expectedVersions.erase(expected);
             handleCommandError(cmd, -1, cmd.resultMsg.c_str());
         } else if (!timeoutLabel.empty()) {
@@ -1386,6 +1389,9 @@ void ISFirmwareUpdater::cmd_Delay(ISFwUpdaterCmd& cmd) {
 
 /**
  * @brief processes the manifest command "upload" which handles sending a firmware image to a device.
+ * The version of the image comes from the step's image-version, or else from the image's file name. The if-newer policy
+ * uploads only an image newer than the target's firmware, and a completed upload records that version for the target's
+ * next waitfor to check.
  * @param cmd the state for this command, which includes arguments, status, and result codes, etc.
  * This command accepts the following arguments:
  *     filename [required] :: the path/filename of the image to upload to the device
@@ -1511,18 +1517,15 @@ void ISFirmwareUpdater::cmd_UploadImage(ISFwUpdaterCmd& cmd) {
         if (cmd.hasArg("image-version")) {
             std::string verStr = cmd.getArg("image-version");
             // devInfoFromString expects a 'v' or 'fw' prefix for version parsing
-            if (!verStr.empty() && verStr[0] != 'v' && verStr.substr(0, 2) != "fw")
-                verStr.insert(0, "v");
+            if (!verStr.empty() && verStr[0] != 'v' && verStr.substr(0, 2) != "fw") verStr.insert(0, "v");
             parsed = utils::devInfoFromString(verStr, imageDevInfo);
-            if (parsed & utils::DV_BIT_FIRMWARE_VER)
-                hasImageVer = true;
+            if (parsed & utils::DV_BIT_FIRMWARE_VER) hasImageVer = true;
         }
 
         // Fallback: try to parse version from the filename itself
         if (!hasImageVer && !filename.empty()) {
             parsed = utils::devInfoFromString(filename, imageDevInfo);
-            if (parsed & utils::DV_BIT_FIRMWARE_VER)
-                hasImageVer = true;
+            if (parsed & utils::DV_BIT_FIRMWARE_VER) hasImageVer = true;
         }
 
         uploadImageInfo = imageDevInfo;
@@ -1605,8 +1608,7 @@ void ISFirmwareUpdater::cmd_UploadImage(ISFwUpdaterCmd& cmd) {
             cmd.status = ISFwUpdaterCmd::CMD_SUCCESS;
             cmd.resultMsg = "Upload successful.";
             targetUploadPerformed[target] = true;
-            if (uploadImageFields & utils::DV_BIT_FIRMWARE_VER)
-                expectedVersions[target] = { uploadImageInfo, uploadImageFields };
+            if (uploadImageFields & utils::DV_BIT_FIRMWARE_VER) expectedVersions[target] = {uploadImageInfo, uploadImageFields};
         } else if (session_status < fwUpdate::NOT_STARTED) {
             cmd.status = ISFwUpdaterCmd::CMD_ERROR;
             cmd.resultMsg = utils::string_format("Error: %s", fwUpdate_getNiceStatusName(fwUpdate_getSessionStatus()));
