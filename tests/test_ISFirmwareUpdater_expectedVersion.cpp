@@ -133,6 +133,17 @@ TEST_F(FwUpdateExpectedVersionTest, TargetThatNeverRespondsAfterAnUpload_FailsTh
     EXPECT_NE(cmd.resultMsg.find("did not respond"), std::string::npos) << cmd.resultMsg;
 }
 
+TEST_F(FwUpdateExpectedVersionTest, StaleReplyFromBeforeTheWait_IsNotReportedAsTheTargetsVersion) {
+    uploaded(version(3, 1, 0));
+    targetReports(version(3, 2, 0));  // left over from an earlier request; no reply has arrived since
+    updater.target_devInfo = nullptr;
+    ISFwUpdaterCmd cmd = waitFor();
+    runUntilTimeout(cmd);
+    EXPECT_EQ(cmd.status, ISFwUpdaterCmd::CMD_ERROR);
+    EXPECT_NE(cmd.resultMsg.find("did not respond"), std::string::npos) << cmd.resultMsg;
+    EXPECT_EQ(cmd.resultMsg.find("reports firmware"), std::string::npos) << cmd.resultMsg;
+}
+
 TEST_F(FwUpdateExpectedVersionTest, NoUploadToTheTarget_AnyReportedVersionIsAccepted) {
     targetReports(version(3, 2, 0));
     ISFwUpdaterCmd cmd = waitFor();

@@ -1331,7 +1331,7 @@ void ISFirmwareUpdater::cmd_WaitFor(ISFwUpdaterCmd& cmd) {
         if (expected != expectedVersions.end()) {
             // An image was uploaded, but the target never reported its version. This is a failed update, not an
             // absent target, so it is never diverted as "target not found".
-            const bool heard = ((remoteDevInfoTargetId & fwUpdate::TARGET_TYPE_MASK) == (target & fwUpdate::TARGET_TYPE_MASK));
+            const bool heard = targetResponded;  // only a reply to the latest request counts; the saved reply is cleared before each re-request
             cmd.status = ISFwUpdaterCmd::CMD_ERROR;
             cmd.resultMsg = utils::string_format("Update failed: %s %s, but firmware %s was uploaded.", fwUpdate_getTargetName(target),
                                                  heard ? ("reports firmware " + utils::devInfoToString(remoteDevInfo, utils::DV_BIT_FIRMWARE_VER)).c_str() : "did not respond",
