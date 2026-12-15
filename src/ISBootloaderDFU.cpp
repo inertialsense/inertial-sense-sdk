@@ -1,14 +1,21 @@
 /**
  * @file ISBootloaderDFU.cpp
- * @author Dave Cutting
  * @brief Inertial Sense bootloader routines for DFU devices
- * 
+ *
+ * Implements the STM32 USB DFU (Device Firmware Upgrade) bootloader protocol over libusb: enumerating DFU-mode
+ * devices, identifying them by their OTP serial number, erasing and programming flash from an Intel-HEX image, and
+ * restoring the boot option bytes so the unit starts from flash afterwards. It is the lowest level of the update
+ * chain, reached from the ISB bootloader by way of the ROM bootloader.
+ *
+ * @author Dave Cutting
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
+ *            license text below.
  */
 
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -126,7 +133,16 @@ int cISBootloaderDFU::get_num_devices()
     return present;
 }
 
-is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
+/**
+ * Enumerates the DFU-mode devices that are present, opening each one.
+ *
+ * Identifying a device means talking to it, so a device already being programmed must not be opened again; callers
+ * pass its location in skipLocations and it is passed over untouched.
+ * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
+ * @param skipLocations if non-null, locations (see is_dfu_id::location) of devices to leave alone
+ * @return IS_OP_OK always
+ */
+is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations)
 {
     list->present = 0;
 
@@ -157,6 +173,11 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
             cfg->interface->altsetting[0].bInterfaceProtocol != 0x02)
             continue;
 
+        // A device that is already being programmed is left alone: identifying it below sends it DFU requests,
+        // which would interleave with the programming in flight.
+        const uint32_t location = ((uint32_t)libusb_get_bus_number(dev) << 8) | libusb_get_device_address(dev);
+        if (skipLocations && skipLocations->count(location)) continue;
+
         // Open the device
         ret_libusb = libusb_open(dev, &dev_handle);
         if (ret_libusb < LIBUSB_SUCCESS) continue;
@@ -169,6 +190,7 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
         list->id[list->present].pid = desc.idProduct;
         list->id[list->present].handle_libusb = dev_handle;
         list->id[list->present].iSerialNumber = desc.iSerialNumber;
+        list->id[list->present].location = location;
 
         list->present++;
         if (list->present >= IS_DFU_LIST_LEN)

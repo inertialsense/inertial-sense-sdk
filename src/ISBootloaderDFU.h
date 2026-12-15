@@ -6,7 +6,7 @@
  *        from OTP, and program an Intel-HEX image into flash.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 
@@ -29,6 +29,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "libusb.h"
 
 #include <mutex>
+#include <set>
 
 namespace ISBootloader {
 
@@ -53,6 +54,7 @@ typedef struct
     uint16_t pid;                       //!< USB product ID (expected STM32_DESCRIPTOR_PRODUCT_ID)
     libusb_device_handle* handle_libusb; //!< open libusb handle for this device
     uint8_t iSerialNumber;               //!< USB string-descriptor index of the serial-number string
+    uint32_t location;                   //!< USB bus number (bits 8 and up) and device address (low byte); changes whenever the device re-enumerates
 } is_dfu_id;
 
 /** Fixed-capacity list of DFU-mode USB devices, filled in by cISBootloaderDFU::list_devices(). */
@@ -137,11 +139,7 @@ public:
 
     /** @return the number of STM32 DFU-mode devices currently enumerable via libusb */
     static int get_num_devices();
-    /**
-     * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
-     * @return IS_OP_OK always
-     */
-    static is_operation_result list_devices(is_dfu_list* list);
+    static is_operation_result list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations = nullptr);
 
     /** @return false; this implementation communicates over USB/libusb, not a serial port */
     bool is_serial_device() { return false; }

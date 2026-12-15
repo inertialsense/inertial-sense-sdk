@@ -6,7 +6,7 @@
  *        (SAM-BA/DFU) level.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 
@@ -27,6 +27,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "ISBootloaderBase.h"
 
+#include <atomic>
 #include <mutex>
 
 /**
@@ -86,6 +87,9 @@ public:
 
     /** @return the device's Inertial Sense serial number and ISB bootloader version, or 0 if they could not be read */
     uint32_t get_device_info();
+
+    static uint32_t romBootRequests();
+    static void resetRomBootRequests();
 
     /** @return the eImageSignature bitmask of images this device's ISB bootloader will accept, or IS_IMAGE_SIGN_NONE/error if it could not be determined */
     ISBootloader::eImageSignature check_is_compatible();
@@ -196,6 +200,8 @@ private:
 
     static std::vector<uint32_t> rst_serial_list;
     static std::mutex rst_serial_list_mutex;
+
+    static std::atomic<uint32_t> m_romBootRequests;     //!< ROM-bootloader entry commands sent since resetRomBootRequests()
 
     int currentPage = 0;
     int currentOffset = m_isb_props.app_offset;

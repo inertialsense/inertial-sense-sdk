@@ -1,7 +1,21 @@
+/**
+ * @file ISBootloaderThread.cpp
+ * @brief Drives one or more bootloader sessions concurrently, one worker thread per serial port or libusb DFU device
+ *
+ * Sequences the update of every connected device: a management thread discovers DFU-mode devices through libusb, a
+ * worker per serial port or DFU device mode-switches and flashes it, and the update loop joins them, reports
+ * progress and decides when the sequence has finished. See ISBootloaderThread.h for the thread lifecycle and
+ * callback contract.
+ *
+ * @author Dave Cutting on 2022-04-01
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
+ *            license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -53,6 +67,14 @@ map<std::string, port_handle_t> cISBootloaderThread::m_boundPorts;
 set<std::string> cISBootloaderThread::m_urlPhaseStarted;
 vector<cISBootloaderThread::thread_libusb_t*> cISBootloaderThread::m_libusb_threads;
 
+/**
+ * Management thread that discovers DFU-mode devices through libusb and starts one update worker for each.
+ *
+ * It rescans the bus periodically. A device that already has a worker, identified by its serial number and by its
+ * bus location, is not opened again, because identifying a device sends it DFU requests that would interleave with
+ * its programming. The thread runs until the update sequence ends.
+ * @param context unused
+ */
 void cISBootloaderThread::mgmt_thread_libusb(void* context)
 {
     (void)context;
@@ -67,6 +89,7 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
     cISBootloaderDFU::m_DFUmutex.lock();
 
     std::set<std::string> claimed_uids;         // UIDs of DFU devices already dispatched to a thread
+    std::set<uint32_t> claimed_locations;       // USB locations of DFU devices already dispatched to a thread
 
     while (m_continue_update)
     {
@@ -75,12 +98,13 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
         // Rescan for newly-enumerated DFU devices each iteration so that devices
         // which take longer than the initial 2.5s wait to enumerate (e.g. 8
         // simultaneous ISB->DFU reboots on a shared hub) are still discovered.
-        cISBootloaderDFU::list_devices(&dfu_list);
+        cISBootloaderDFU::list_devices(&dfu_list, &claimed_locations);
         for (size_t i = 0; i < dfu_list.present; i++)
         {
             std::string uid(dfu_list.id[i].uid);
             if (claimed_uids.count(uid))
             {   // Already launched a thread for this device; close the newly-opened handle.
+                claimed_locations.insert(dfu_list.id[i].location);
                 libusb_close(dfu_list.id[i].handle_libusb);
                 continue;
             }
@@ -100,12 +124,14 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
 
             if (in_ctx)
             {
+                claimed_locations.insert(dfu_list.id[i].location);
                 libusb_close(dfu_list.id[i].handle_libusb);
                 continue;
             }
 
             // New DFU device — start an update thread
             claimed_uids.insert(uid);
+            claimed_locations.insert(dfu_list.id[i].location);
             create_and_start_libusb_thread(update_thread_libusb, dfu_list.id[i].handle_libusb);
         }
 
@@ -874,6 +900,24 @@ bool cISBootloaderThread::set_mode_and_check_devices(
     return true;
 }
 
+/**
+ * Drives every device on the given ports (and any DFU devices found via libusb) through however many reboot/flash
+ * steps are needed to reach an up-to-date application image, running one worker thread per device/port and joining
+ * them all before returning.
+ *
+ * Only one update sequence runs at a time. After a unit has been sent into the ROM bootloader the loop waits for it
+ * to appear as a DFU device for ROM_DFU_ENUMERATION_WAIT_MS before concluding that nothing will be updated;
+ * otherwise it ends after a short idle period once no worker is active.
+ * @param comPorts the serial ports to consider; ports not connected at call time are ignored
+ * @param force_isb_update if true, force an ISB bootloader update even if the version already appears compatible
+ * @param baudRate the serial baud rate to use for the update
+ * @param firmware candidate firmware/bootloader image paths for every supported target
+ * @param uploadProgress callback invoked to report download progress; also polled for cancellation
+ * @param verifyProgress callback invoked to report verify progress
+ * @param infoProgress callback invoked to report status/log messages
+ * @param waitAction optional callback invoked on every poll iteration (e.g. to pump a UI event loop); may be NULL
+ * @return IS_OP_OK if at least one device updated successfully and none failed, IS_OP_CANCELLED if cancelled via a progress callback, otherwise the first error encountered
+ */
 is_operation_result cISBootloaderThread::update(
     vector<string>&             comPorts,   // ISB and SAM-BA and APP
     bool                        force_isb_update,
@@ -929,6 +973,7 @@ is_operation_result cISBootloaderThread::update(
         return IS_OP_CANCELLED; 
     }
     m_continue_update = true;
+    cISBootloaderISB::resetRomBootRequests();
     m_timeStart = current_timeMs();
 
     ////////////////////////////////////////////////////////////////////////////
@@ -1045,6 +1090,8 @@ is_operation_result cISBootloaderThread::update(
     is_operation_result overall_result = IS_OP_OK;
     int devicesSucceeded = 0;
     int devicesFailed = 0;
+    bool sawDevice = false;             // any worker, serial or DFU, has been active since the update phase began
+    bool romWaitAnnounced = false;
     while (m_continue_update && !true_if_cancelled())
     {
         if (m_waitAction) m_waitAction();
@@ -1126,10 +1173,30 @@ is_operation_result cISBootloaderThread::update(
         if (m_libusb_devicesActive != 0 || m_port_devicesActive != 0) 
         {
             m_timeStart = current_timeMs();
+            sawDevice = true;
         }
-        else if (current_timeMs() - m_timeStart > 3000)
+        else
         {
-            m_continue_update = false;
+            // A unit sent into the ROM bootloader is not a serial port until it re-enumerates as a DFU
+            // device, which can take much longer than a serial port does. While one is outstanding, and
+            // nothing has yet been found, keep waiting instead of declaring the update over.
+            const bool awaitingRom = !sawDevice && (cISBootloaderISB::romBootRequests() != 0);
+            const uint32_t idleLimitMs = awaitingRom ? ROM_DFU_ENUMERATION_WAIT_MS : 3000;
+            const uint32_t idleMs = current_timeMs() - m_timeStart;
+
+            if (awaitingRom && !romWaitAnnounced && idleMs > 3000)
+            {
+                romWaitAnnounced = true;
+                m_infoProgress(std::any(), IS_LOG_LEVEL_WARN,
+                               "Waiting for the device to appear in ROM bootloader (DFU) mode. If it does not appear, power cycle it; the update continues once it does.");
+            }
+
+            if (idleMs > idleLimitMs)
+            {
+                m_continue_update = false;
+                if (awaitingRom)
+                    m_infoProgress(std::any(), IS_LOG_LEVEL_ERROR, "The device did not appear in ROM bootloader (DFU) mode. Power cycle it and run the update again to finish programming.");
+            }
         }
 
         m_libusb_thread_mutex.unlock();
