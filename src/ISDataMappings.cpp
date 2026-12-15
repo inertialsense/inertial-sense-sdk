@@ -1667,8 +1667,10 @@ static void PopulateMapGnssVersion(data_set_t data_set[DID_COUNT], uint32_t did)
 /**
  * Maps DID_GNSS1_STATUS and DID_GNSS2_STATUS (gnss_status_t).
  *
- * The per-constellation, per-band table is exposed as one binary region (see gnss_status_t::band) rather than as
- * individual fields.
+ * Each cell of the per-constellation, per-band table is mapped as two fields named after the constellation and the band,
+ * for example gpsL1Count and gpsL1Cno, so every tool that works from the mappings (YAML, CSV, EvalTool) shows the table.
+ * The table is an optional tail: when a message is sent without it, the band fields lie past the received size and read as
+ * absent rather than as stale data.
  *
  * @param data_set  The data set table to register the mapping in.
  * @param did       The DID to map, DID_GNSS1_STATUS or DID_GNSS2_STATUS.
@@ -1692,8 +1694,21 @@ static void PopulateMapGnssStatus(data_set_t data_set[DID_COUNT], uint32_t did) 
     mapper.AddMember("satsUsed", &gnss_status_t::satsUsed, DATA_TYPE_UINT8, "", "Satellites used in the position solution", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("cnoUsed", &gnss_status_t::cnoUsed, DATA_TYPE_UINT8, "dBHz", "Mean C/N0 of the satellites used in the solution", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("rcvrInfo", &gnss_status_t::rcvrInfo, DATA_TYPE_STRING, "", "Receiver type and firmware version", DATA_FLAGS_READ_ONLY);
-    mapper.AddMember2("band", offsetof(gnss_status_t, band), DATA_TYPE_BINARY, "", "Tracked satellite count and mean C/N0 per constellation and band, [constellation][band] pairs of count, cno",
-                      DATA_FLAGS_READ_ONLY, 1.0, (uint32_t)sizeof(gnss_status_t::band));
+    // Constellation names in gnss_status_t.band order (gnssId - SAT_SV_GNSS_ID_GPS), and band names in eGnssBand order
+    static const char* const CONST_NAME[GNSS_STATUS_NUM_CONST] = {"gps", "sbas", "galileo", "beidou", "qzss", "glonass", "navic"};
+    static const char* const CONST_LABEL[GNSS_STATUS_NUM_CONST] = {"GPS", "SBAS", "Galileo", "BeiDou", "QZSS", "GLONASS", "NavIC"};
+    static const char* const BAND_NAME[GNSS_BAND_COUNT] = {"L1", "L2", "L5", "E5B"};
+    static_assert(sizeof(CONST_NAME) / sizeof(CONST_NAME[0]) == GNSS_STATUS_NUM_CONST, "one name per constellation in gnss_status_t.band");
+    static_assert(sizeof(BAND_NAME) / sizeof(BAND_NAME[0]) == GNSS_BAND_COUNT, "one name per eGnssBand");
+    for (int c = 0; c < GNSS_STATUS_NUM_CONST; c++) {
+        for (int b = 0; b < GNSS_BAND_COUNT; b++) {
+            const uint32_t cell = (uint32_t)(offsetof(gnss_status_t, band) + (c * GNSS_BAND_COUNT + b) * sizeof(gnss_status_band_t));
+            const std::string field = std::string(CONST_NAME[c]) + BAND_NAME[b];
+            const std::string label = std::string(CONST_LABEL[c]) + " " + BAND_NAME[b];
+            mapper.AddMember2(field + "Count", cell + (uint32_t)offsetof(gnss_status_band_t, count), DATA_TYPE_UINT8, "", label + " satellites tracked", DATA_FLAGS_READ_ONLY);
+            mapper.AddMember2(field + "Cno", cell + (uint32_t)offsetof(gnss_status_band_t, cno), DATA_TYPE_UINT8, "dBHz", label + " mean C/N0 of the tracked signals", DATA_FLAGS_READ_ONLY);
+        }
+    }
 }
 
 static void PopulateMapGnssTimepulse(data_set_t data_set[DID_COUNT], uint32_t did)
