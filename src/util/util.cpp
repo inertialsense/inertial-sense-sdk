@@ -2,10 +2,6 @@
  * @file util.cpp
  * @brief General utility functions: string formatting, hardware and serial-number names, UUIDs, and time conversions.
  *
- * Implements the utils namespace declared in util.h, including the dev_info_t helpers that parse, format and compare
- * firmware versions (such as compareFirmwareVersions(), which the firmware updater and the device manager use to decide
- * whether an image is newer than a device's firmware).
- *
  * @author Kyle Mallory on 3/14/24.
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
