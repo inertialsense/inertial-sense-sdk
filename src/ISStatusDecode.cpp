@@ -1994,6 +1994,17 @@ const status_field_decode_t* GetStatusDecodeByField(const std::string& fieldName
     return (it == r.end()) ? nullptr : &it->second;
 }
 
+/**
+ * @brief Look up the structured decode for a field of a data set.
+ *
+ * Field names such as "status", "hdwStatus", "results" and "state" are shared by several data sets, so those are
+ * resolved by data set id; the satellite and signal data sets (DID_GNSS1_SAT, DID_GNSS2_SAT, DID_GNSS1_SIG,
+ * DID_GNSS2_SIG) resolve any field name ending in "status" to their own tables. Other names are looked up directly.
+ *
+ * @param did       data set id the field belongs to
+ * @param fieldName field name, optionally prefixed by an array name (for example "sat.status")
+ * @return the decode table, or nullptr when the field has no structured decode
+ */
 const status_field_decode_t* GetStatusDecode(uint32_t did, const std::string& fieldName)
 {
     // The on-wire field names "status"/"hdwStatus"/"results"/"state" are shared across device

@@ -10,6 +10,7 @@
  *  2. Structured decode: the table exposes the masks/shifts/values/error-classification a
  *     consumer (Logalyzer's status-ribbon chart) needs.
  *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
