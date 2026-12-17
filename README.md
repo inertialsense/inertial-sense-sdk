@@ -35,7 +35,7 @@ The SDK build has three dependencies to satisfy before building without network 
 * **libudev** (Linux only) is required: CMake stops with an error if it is not found. Install the `libudev-dev` package (or your distribution's equivalent) from local package media.
 * **Version-header generation** runs `scripts/lib/update_version_files.sh` (`.bat` on Windows) during the build to write `src/version/repositoryInfo.h` and installs `gitpython` and `semver` with pip. On Linux and macOS, the shell script uses a Python virtual environment; activate one with both packages already installed, for example using `python3 -m pip install --no-index --find-links "<wheel directory>" gitpython semver` with wheels and their dependencies copied from a connected machine. On Windows, the batch script uses `python -m pip install --user`, so leave virtual environments deactivated and preinstall the packages with the same interpreter using `python -m pip install --user --no-index --find-links "<wheel directory>" gitpython semver`.
 
-Building from source (`set(IS_SDK_BUILD_FROM_SOURCE ON CACHE BOOL "" FORCE)` before including `include_is_sdk_find_library.cmake`, as `ExampleProjects/Minimal_ISDevice` shows) has the same dependencies; it does not remove libusb or libudev from the build.
+Building from source (`set(IS_SDK_BUILD_FROM_SOURCE ON CACHE BOOL "" FORCE)` before including `include_is_sdk_find_library.cmake`, as `ExampleProjects/2_Devices/1_Minimal_ISDevice` shows) has the same dependencies; it does not remove libusb or libudev from the build.
 
 ### Hardware Design Files
 

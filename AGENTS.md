@@ -90,7 +90,7 @@ The same source builds for Linux (GCC/Clang), Windows (MSVC), and, for the subse
 ## Organising new files
 
 - Library code goes in `src/`, in the subdirectory of the subsystem it belongs to, or `src/` itself for a top-level component. A new subdirectory is for a cohesive subsystem of several files, not one file.
-- Tests go in `tests/`, tools in `tools/` (or `cltool/` when they are cltool features), examples in `ExampleProjects/<Name>/` with their own README and a CMake entry so CI builds them.
+- Tests go in `tests/`, tools in `tools/` (or `cltool/` when they are cltool features), examples in `ExampleProjects/<N_Group>/<N_Name>/` (numbered in learning order, see `ExampleProjects/README.md`) with their own README and an `add_subdirectory()` line in `ExampleProjects/CMakeLists.txt` so CI builds them.
 - Vendored third-party code goes in its own directory under `src/`, unmodified, with its licence.
 
 ## Commits and pull requests
