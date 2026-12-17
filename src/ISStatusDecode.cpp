@@ -1153,6 +1153,90 @@ status_field_decode_t buildGnssSatSigConstDecode()
 }
 
 /**
+ * @brief Build an Enum sub-field descriptor whose shift is derived from its mask.
+ *
+ * @param name   sub-field name
+ * @param mask   bits the enum value occupies in the raw status
+ * @param values (post-shift value, label) table; a value flagged as an error marks the sub-field's error state
+ * @return sub-field descriptor
+ */
+status_subfield_t satEnumField(const char* name, uint32_t mask, std::vector<status_value_label_t> values)
+{
+    status_subfield_t s;
+    s.name   = name;
+    s.kind   = eStatusSubfieldKind::Enum;
+    s.mask   = mask;
+    s.shift  = maskShift(mask);
+    s.values = std::move(values);
+    return s;
+}
+
+/**
+ * @brief satSvStatus decode table (eSatSvStatus), the `status` field of each gnss_sat_sv_t in DID_GNSS1_SAT / DID_GNSS2_SAT.
+ *
+ * Decodes the best signal quality, whether the satellite is used in the solution, its health, the RTK solution
+ * fix state, and the three ephemeris pulse flags. Registered under the key "gnssSatSvStatus" and selected for the
+ * satellite DIDs by GetStatusDecode().
+ *
+ * @return decode table
+ */
+status_field_decode_t buildGnssSatSvStatusDecode()
+{
+    status_field_decode_t d;
+    d.fieldName = "status";
+    d.errorMask = (uint32_t)SAT_SV_STATUS_HEALTH_BAD;
+
+    d.subfields.push_back(satEnumField("Signal quality", (uint32_t)SAT_SV_STATUS_SIGNAL_QUALITY_MASK, {
+        { SAT_SIG_QUALITY_NO_SIGNAL,                "No signal",                          "", false },
+        { SAT_SIG_QUALITY_SEARCHING,                "Searching",                          "", false },
+        { SAT_SIG_QUALITY_ACQUIRED,                 "Acquired",                           "", false },
+        { SAT_SIG_QUALITY_DETECTED,                 "Detected, unusable",                 "", false },
+        { SAT_SIG_QUALITY_CODE_LOCK_TIME_SYNC,      "Code locked, time synchronized",     "", false },
+        { SAT_SIG_QUALITY_CODE_CARRIER_TIME_SYNC_1, "Code and carrier locked",            "", false },
+        { SAT_SIG_QUALITY_CODE_CARRIER_TIME_SYNC_2, "Code and carrier locked (2)",        "", false },
+        { SAT_SIG_QUALITY_CODE_CARRIER_TIME_SYNC_3, "Code and carrier locked (3)",        "", false },
+    }));
+    d.subfields.push_back(bitField("Used in solution", SAT_SV_STATUS_USED_IN_SOLUTION, false, "Used in solution"));
+    d.subfields.push_back(satEnumField("Health", (uint32_t)SAT_SV_STATUS_HEALTH_MASK, {
+        { 0, "Unknown",   "", false },
+        { 1, "Healthy",   "", false },
+        { 2, "Unhealthy", "", true  },
+    }));
+    d.subfields.push_back(satEnumField("RTK solution", (uint32_t)SAT_SV_STATUS_RTK_SOL_FIX_STATUS_MASK, {
+        { 0, "None",  "", false },
+        { SAT_SV_STATUS_RTK_SOL_FIX_STATUS_FLOAT, "Float", "", false },
+        { SAT_SV_STATUS_RTK_SOL_FIX_STATUS_FIX,   "Fix",   "", false },
+    }));
+    d.subfields.push_back(bitField("Ephemeris received (RTCM)", SAT_SV_STATUS_RTK_EPH_RTCM_PULSE, false, "Ephemeris received (RTCM)"));
+    d.subfields.push_back(bitField("Ephemeris added (RTKLIB)", SAT_SV_STATUS_RTK_EPH_RTK_LIB_PULSE, false, "Ephemeris added (RTKLIB)"));
+    d.subfields.push_back(bitField("Ephemeris sent", SAT_SV_STATUS_RTK_EPH_SEND_PULSE, false, "Ephemeris sent"));
+    return d;
+}
+
+/**
+ * @brief satSigStatus decode table (eSatSigStatus), the `status` field of each gnss_sig_sv_t in DID_GNSS1_SIG / DID_GNSS2_SIG.
+ *
+ * Decodes the signal's health and whether it is used in the solution. Registered under the key
+ * "gnssSatSigStatus" and selected for the signal DIDs by GetStatusDecode().
+ *
+ * @return decode table
+ */
+status_field_decode_t buildGnssSatSigStatusDecode()
+{
+    status_field_decode_t d;
+    d.fieldName = "status";
+    d.errorMask = (uint32_t)SAT_SIG_STATUS_HEALTH_BAD;
+
+    d.subfields.push_back(satEnumField("Health", (uint32_t)SAT_SIG_STATUS_HEALTH_MASK, {
+        { 0, "Unknown",   "", false },
+        { 1, "Healthy",   "", false },
+        { 2, "Unhealthy", "", true  },
+    }));
+    d.subfields.push_back(bitField("Used in solution", SAT_SIG_STATUS_USED_IN_SOLUTION, false, "Used in solution"));
+    return d;
+}
+
+/**
  * @brief dynamicModel decode table (eDynamicModel).
  *
  * Shared verbatim by nvm_flash_cfg_t and gpx_flash_cfg_t (same enum). A scalar enum: DYNAMIC_MODEL_* values
@@ -1789,6 +1873,8 @@ const std::map<std::string, status_field_decode_t>& registry()
         m.emplace("gpxBitResults",      buildGpxBitResultsDecode());
         m.emplace("gpxBitState",        buildGpxBitStateDecode());
         m.emplace("gnssSatSigConst",    buildGnssSatSigConstDecode());
+        m.emplace("gnssSatSvStatus",    buildGnssSatSvStatusDecode());
+        m.emplace("gnssSatSigStatus",   buildGnssSatSigStatusDecode());
         m.emplace("dynamicModel",       buildDynamicModelDecode());
         m.emplace("sysCfgBits",         buildImxSysCfgBitsDecode());
         m.emplace("rmcOptions",         buildRmcOptionsDecode());
@@ -1922,6 +2008,11 @@ const status_field_decode_t* GetStatusDecode(uint32_t did, const std::string& fi
         if (fieldName == "status") return GetStatusDecodeByField("gnssRcvrStatus");
         if (fieldName == "initStep") return GetStatusDecodeByField("gnssInitStep");
     }
+    // Per-satellite / per-signal arrays: the field arrives as "status" or as "<array>.status".
+    if (did == DID_GNSS1_SAT || did == DID_GNSS2_SAT)
+        if (ends("status")) return GetStatusDecodeByField("gnssSatSvStatus");
+    if (did == DID_GNSS1_SIG || did == DID_GNSS2_SIG)
+        if (ends("status")) return GetStatusDecodeByField("gnssSatSigStatus");
     if (did == DID_GPX_STATUS)
     {
         if (fieldName == "status")    return GetStatusDecodeByField("gpxStatus");
