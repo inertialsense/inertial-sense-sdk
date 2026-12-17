@@ -36,8 +36,8 @@ CMakeFiles/
 doxygen/
 
 # Ignore directories at the root
-/ExampleProjects/Arduino/ReadIS/src
-/ExampleProjects/LogReader_RegCmp/Log
+/ExampleProjects/7_Embedded/Arduino/ReadIS/src
+/tools/log_regcmp/Log
 /python/venv
 /python/logInspector/.eggs
 /python/.eggs
@@ -49,9 +49,9 @@ doxygen/
 /ros/ros2/log
 /scripts/.venv
 /src/version
-ExampleProjects/InertialSense_log_reader_RegCmp/Log/
-ExampleProjects/InertialSense_log_reader_RegCmp/CMakeSettings.json
-ExampleProjects/IS_SPI_Dev_Example/IS_SPI_Dev_Example_local
+tools/log_regcmp/Log/
+tools/log_regcmp/CMakeSettings.json
+ExampleProjects/7_Embedded/Atmel_SAMD21_SPI/IS_SPI_Dev_Example_local
 
 # Doxygen generated HTML output (the Doxyfile in docs/ is committed)
 docs/html/

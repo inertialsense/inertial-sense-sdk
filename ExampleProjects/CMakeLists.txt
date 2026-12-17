@@ -14,7 +14,7 @@ if (MSVC)
 endif()
 
 # Add InertialSenseSDK static library subdirectory
-set(IS_SDK_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
+get_filename_component(IS_SDK_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 include(${IS_SDK_DIR}/include_is_sdk_find_library.cmake)
 
 if(WIN32)
@@ -22,23 +22,49 @@ if(WIN32)
     add_definitions(-DYAML_CPP_STATIC_DEFINE)
 endif()
 
-# Add all the other sub projects
-add_subdirectory(Ascii)
-add_subdirectory(Bootloader)
-add_subdirectory(ISComm)
-add_subdirectory(ISDevice_FwUpdate)
-# add_subdirectory(InertialSense_log_reader)
-add_subdirectory(InertialSense_log_reader_RegCmp)
-add_subdirectory(ISLogger_read)
-add_subdirectory(ISLogger_write)
-add_subdirectory(InertialSense_logger)
-add_subdirectory(NTRIP_rover)
-add_subdirectory(IS_NMEAProtocolCheckSum)
-add_subdirectory(Minimal_ISDevice)
-add_subdirectory(Simple_Discovery)
+# Every example built by this single build, in learning order. Paths are relative to this directory.
+set(IS_EXAMPLE_DIRS
+    1_Protocols/2_ISComm
+    1_Protocols/3_Ascii
+    1_Protocols/4_NMEA_Checksum
+    2_Devices/1_Minimal_ISDevice
+    2_Devices/2_Simple_Discovery
+    3_Extending/1_Custom_Port
+    3_Extending/2_Custom_Device
+    4_Logging/1_Logger
+    4_Logging/2_Log_Write
+    4_Logging/3_Log_Read
+    5_Firmware/1_Device_FwUpdate
+    6_Precision_Positioning/1_RTK_Rover_NTRIP
+    # Linux only; the example's own CMakeLists.txt skips itself on other platforms
+    7_Embedded/Linux_SPI_RPi5
+)
 
-# SPI example targets Linux only (Raspberry Pi 5 or any Linux SPI host)
-if(UNIX AND NOT APPLE)
-    add_subdirectory(SPI_RPi5)
-endif()
+# Directories that contain a CMakeLists.txt but are deliberately not built here, each with the reason.
+set(IS_EXAMPLE_DIRS_EXCLUDED
+    ISLog               # stub, full example lands with SN-7900
+    ISLogReader         # stub, full example lands with SN-7900
+    ISLogReaderTyped    # stub, full example lands with SN-7900
+    ISLogWriter         # stub, full example lands with SN-7900
+    ISTimeResolver      # stub, full example lands with SN-7900
+)
 
+foreach(example_dir IN LISTS IS_EXAMPLE_DIRS)
+    add_subdirectory(${example_dir})
+endforeach()
+
+# Tools that are kept buildable with the examples. They live outside this directory.
+add_subdirectory(${IS_SDK_DIR}/tools/log_regcmp ${CMAKE_CURRENT_BINARY_DIR}/tools_log_regcmp)
+
+# Completeness guard: an example directory that is neither built above nor excluded with a reason fails the configure,
+# so a new example cannot be silently left out of CI.
+file(GLOB_RECURSE _is_all_example_lists RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*/CMakeLists.txt)
+foreach(_list_file IN LISTS _is_all_example_lists)
+    get_filename_component(_dir ${_list_file} DIRECTORY)
+    if(_dir MATCHES "^(build|cmake-build[^/]*|cmake)(/|$)" OR _dir MATCHES "(^|/)(CMakeFiles|_deps)(/|$)")
+        continue()
+    endif()
+    if(NOT _dir IN_LIST IS_EXAMPLE_DIRS AND NOT _dir IN_LIST IS_EXAMPLE_DIRS_EXCLUDED)
+        message(FATAL_ERROR "ExampleProjects/${_dir} has a CMakeLists.txt but is not in IS_EXAMPLE_DIRS or IS_EXAMPLE_DIRS_EXCLUDED (ExampleProjects/CMakeLists.txt). Add it to one of them.")
+    endif()
+endforeach()
