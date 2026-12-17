@@ -61,3 +61,4 @@ docs/latex/
 # wherever it lands, not just at the root.
 **/inertial_sense.log
 
+scripts/.venv.wsl-stale-bak/pyvenv.cfg

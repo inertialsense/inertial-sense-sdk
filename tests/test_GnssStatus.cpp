@@ -5,7 +5,9 @@
  * The layout tests pin the wire format of the structure: its size, the offset of each field, and that the
  * optional band table is a tail after a 4-byte aligned fixed part. The enum tests check that the status
  * bit fields do not overlap and that each enumeration fits the bits it is carried in. The mapping tests
- * check that both DIDs are registered with the field names, offsets and sizes the structure has.
+ * check that both DIDs are registered with the field names, offsets and sizes the structure has, that every
+ * cell of the band table is a named field, and that a message sent without the band table reads its band
+ * fields as absent.
  *
  * @author Hephaestus on 2026-12-02
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
@@ -15,6 +17,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "ISDataMappings.h"
 #include "ISDisplay.h"
@@ -118,7 +121,7 @@ TEST(GnssStatusMapping, EveryFieldIsMappedAtItsStructOffset) {
         {"timeOfWeekMs", offsetof(gnss_status_t, timeOfWeekMs)}, {"status", offsetof(gnss_status_t, status)},       {"initStep", offsetof(gnss_status_t, initStep)},
         {"faultReason", offsetof(gnss_status_t, faultReason)},   {"initCount", offsetof(gnss_status_t, initCount)}, {"rxErrorCount", offsetof(gnss_status_t, rxErrorCount)},
         {"satsTracked", offsetof(gnss_status_t, satsTracked)},   {"satsUsed", offsetof(gnss_status_t, satsUsed)},   {"cnoUsed", offsetof(gnss_status_t, cnoUsed)},
-        {"rcvrInfo", offsetof(gnss_status_t, rcvrInfo)},         {"band", offsetof(gnss_status_t, band)},
+        {"rcvrInfo", offsetof(gnss_status_t, rcvrInfo)},
     };
     for (uint32_t did : {(uint32_t)DID_GNSS1_STATUS, (uint32_t)DID_GNSS2_STATUS}) {
         const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(did);
@@ -229,4 +232,83 @@ TEST(GnssStatusDisplay, TheConsoleFormatNamesThePhaseTheStepTheFlagsAndTheBands)
     EXPECT_EQ(line.find('\n'), std::string::npos) << "scrolling mode is one line";
     EXPECT_NE(line.find("Running"), std::string::npos);
     EXPECT_NE(line.find("37 tracked"), std::string::npos);
+}
+
+TEST(GnssStatusMapping, EveryBandCellIsANamedFieldAtItsOffset) {
+    const char* const CONST_NAME[GNSS_STATUS_NUM_CONST] = {"gps", "sbas", "galileo", "beidou", "qzss", "glonass", "navic"};
+    const char* const BAND_NAME[GNSS_BAND_COUNT] = {"L1", "L2", "L5", "E5B"};
+    for (uint32_t did : {(uint32_t)DID_GNSS1_STATUS, (uint32_t)DID_GNSS2_STATUS}) {
+        const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(did);
+        ASSERT_NE(map, nullptr);
+        for (int c = 0; c < GNSS_STATUS_NUM_CONST; c++) {
+            for (int b = 0; b < GNSS_BAND_COUNT; b++) {
+                const std::string field = std::string(CONST_NAME[c]) + BAND_NAME[b];
+                const auto count = map->find(field + "Count");
+                const auto cno = map->find(field + "Cno");
+                ASSERT_NE(count, map->end()) << field << "Count";
+                ASSERT_NE(cno, map->end()) << field << "Cno";
+                EXPECT_EQ(count->second.offset, offsetof(gnss_status_t, band) + (c * GNSS_BAND_COUNT + b) * sizeof(gnss_status_band_t) + offsetof(gnss_status_band_t, count));
+                EXPECT_EQ(cno->second.offset, offsetof(gnss_status_t, band) + (c * GNSS_BAND_COUNT + b) * sizeof(gnss_status_band_t) + offsetof(gnss_status_band_t, cno));
+                EXPECT_EQ(count->second.type, DATA_TYPE_UINT8);
+                EXPECT_EQ(cno->second.type, DATA_TYPE_UINT8);
+                EXPECT_EQ(count->second.size, 1u);
+                EXPECT_EQ(cno->second.size, 1u);
+            }
+        }
+        for (const auto& kv : *map) {
+            EXPECT_NE(kv.second.type, DATA_TYPE_BINARY) << kv.first << " is an opaque binary field";
+        }
+    }
+}
+
+TEST(GnssStatusMapping, TheMappingCoversEveryByteOfTheStructExactlyOnce) {
+    // DataMapper only prints a warning when sizes disagree; this makes it a failure. Every byte on the wire belongs to one named field.
+    const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(DID_GNSS1_STATUS);
+    ASSERT_NE(map, nullptr);
+    std::vector<int> owner(sizeof(gnss_status_t), 0);
+    for (const auto& kv : *map) {
+        for (uint32_t i = kv.second.offset; i < kv.second.offset + kv.second.size; i++) {
+            ASSERT_LT(i, owner.size()) << kv.first << " extends past the struct";
+            owner[i]++;
+        }
+    }
+    for (size_t i = 0; i < owner.size(); i++) {
+        EXPECT_EQ(owner[i], 1) << "byte " << i << " is mapped " << owner[i] << " times";
+    }
+}
+
+TEST(GnssStatusMapping, BandValuesReadThroughTheMapping) {
+    gnss_status_t msg = {};
+    msg.band[0][GNSS_BAND_L5].count = 5;
+    msg.band[0][GNSS_BAND_L5].cno = 45;
+    msg.band[5][GNSS_BAND_L2].count = 8;
+    msg.band[5][GNSS_BAND_L2].cno = 39;
+    const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(DID_GNSS1_STATUS);
+    ASSERT_NE(map, nullptr);
+    data_mapping_string_t text;
+    ASSERT_TRUE(cISDataMappings::DataToString(map->at("gpsL5Count"), nullptr, (const uint8_t*)&msg, text));
+    EXPECT_STREQ(text, "5");
+    ASSERT_TRUE(cISDataMappings::DataToString(map->at("gpsL5Cno"), nullptr, (const uint8_t*)&msg, text));
+    EXPECT_STREQ(text, "45");
+    ASSERT_TRUE(cISDataMappings::DataToString(map->at("glonassL2Count"), nullptr, (const uint8_t*)&msg, text));
+    EXPECT_STREQ(text, "8");
+    ASSERT_FALSE(map->at("glonassL2Cno").units.empty());
+    EXPECT_EQ(map->at("glonassL2Cno").units[0], std::string("dBHz"));
+}
+
+TEST(GnssStatusMapping, AMessageWithoutTheBandTableReadsItsFixedFieldsAndNoBandFields) {
+    // The band table is an optional tail: a 48-byte message carries only the fixed part.
+    gnss_status_t msg = {};
+    msg.satsTracked = 36;
+    msg.band[0][GNSS_BAND_L1].count = 9;  // beyond the received size: must not be read
+    p_data_hdr_t hdr = {};
+    hdr.id = DID_GNSS1_STATUS;
+    hdr.size = (uint32_t)offsetof(gnss_status_t, band);
+    hdr.offset = 0;
+    const map_name_to_info_t* map = cISDataMappings::NameToInfoMap(DID_GNSS1_STATUS);
+    ASSERT_NE(map, nullptr);
+    data_mapping_string_t text;
+    ASSERT_TRUE(cISDataMappings::DataToString(map->at("satsTracked"), &hdr, (const uint8_t*)&msg, text));
+    EXPECT_STREQ(text, "36");
+    EXPECT_FALSE(cISDataMappings::DataToString(map->at("gpsL1Count"), &hdr, (const uint8_t*)&msg, text)) << "a band field past the received size is absent";
 }
