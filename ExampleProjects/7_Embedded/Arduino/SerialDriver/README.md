@@ -1,27 +1,38 @@
-# SerialDriver
+# SDK: Arduino Serial Driver Header
 
-`IsSerialPort.h` is a header-only class, `ISArduinoSerialPort`, that wraps an Arduino `Serial` object so it can be used as an SDK port (`base_port_t`). The idea is that SDK calls such as `portWrite()` and `portRead()` work on an Arduino serial port the same way they do on any other port. It is not an example sketch and is not built by CMake.
+## Introduction
+This [Arduino Serial Driver](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/7_Embedded/Arduino/SerialDriver) folder holds a single header, [IsSerialPort.h](./IsSerialPort.h), which provides an SDK compatible port implementation that wraps the Arduino `Serial` class.  It is a code sample, not a sketch: there is no `.ino` file and nothing to compile or run.
 
-No sketch in this repository includes it. [ReadIS](../ReadIS) and [IS-Datalogger](../IS-Datalogger) call `Serial1` directly. The header's own comment says it may not be functional, because the constructor relies on a common `Serial_` base class that not every Arduino core provides.
+## Purpose and Design
+`IsSerialPort.h` defines the class `ISArduinoSerialPort`, which derives from the SDK's `base_port_t`.  The constructor takes an Arduino serial object (`Serial_&`), a baud rate (default 921600) and a line configuration (default `SERIAL_8N1`), and assigns static functions to the `base_port_t` function pointers: `portValidate`, `portName`, `portFree`, `portAvailable`, `portRead`, `portWrite`, `portOpen` and `portClose`.  Each of those calls the matching method of the wrapped Arduino serial object, so that SDK code can use the generic port API such as `portWrite()` on an Arduino serial port in the same way it does on any other port.  The comment in the file says this is meant as a model for implementing other derived port types in C++, with type-specific functions such as open and close kept as member functions of the class.
 
-## What it contains
+For a full walk-through of writing your own `base_port_t` implementation, see the [Custom Port example](../../../3_Extending/1_Custom_Port).
 
-- A port class derived from `base_port_t`, with static functions for validate, name, free space, available bytes, read, write, open and close, which it installs as the port's function pointers.
-- A constructor taking a `Serial_` reference, a baud rate (default 921600) and a line configuration (default `SERIAL_8N1`).
-- The port types it reports: `PORT_TYPE__UART | PORT_TYPE__HDW`.
+### Status
+No sketch in this repository includes `IsSerialPort.h`.  The comment at the top of the header says about it:
 
-## Builds on
+```
+ * This may not be functional - The constructor relies on a common base class implementation of Serial_ which
+ * may or may not exist.  It seems different implementations for different hardware Implement Serial[n] in a
+ * variety of ways which are not all derived from a common Serial class.
+```
 
-Nothing in this directory. It uses the port interface in [base_port.h](../../../../src/core/base_port.h), which the [Arduino overview](../README.md) copies for IS-Datalogger.
+It has not been compiled as part of this documentation.
 
-## Hardware
+## Files
 
-None to compile it. Using it needs an Arduino-compatible board with a hardware serial port.
+#### Project Files
 
-## Test
+* [IsSerialPort.h](./IsSerialPort.h)
 
-No automated test exists yet.
+Note these are local to this folder.
 
-## SDK files used
+#### SDK Files
 
-- [base_port.h](../../../../src/core/base_port.h): `base_port_t`, `port_handle_t` and the port function-pointer types.
+* [core/base_port.h](../../../../src/core/base_port.h)
+
+Note files/paths list entries relative to SDK `src/` folder.  The header includes `base_port.h` without the `core/` prefix, so the include path of the project that uses it must reach the SDK `core` folder.
+
+## Support
+
+If this doesn't cover everything you need, feel free to reach out to us via <a href="support@inertialsense.com">email</a>, and we will be happy to help.

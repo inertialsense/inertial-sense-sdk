@@ -1,52 +1,118 @@
-# ReadIS
+# SDK: Arduino ReadIS Example Project
 
-An Arduino sketch that reads Inertial Sense binary (ISB) data from a device and prints the `DID_INS_1` position and attitude to the serial monitor. It is the smallest sketch for the ISComm parser on a microcontroller. It is not built by CMake.
+## Introduction
+This [ReadIS Example](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/7_Embedded/Arduino/ReadIS) project demonstrates how to read data from an Inertial Sense device on a microcontroller, using the SDK's ISComm protocol code from an Arduino sketch.  The sketch requests `DID_INS_1` from the device and prints the position and attitude it receives to the serial monitor.  **This example requires an Inertial Sense device connected to a UART of an Arduino-compatible board.**
 
-## What you learn
+## Purpose and Design
+This is the smallest sketch in the Arduino folder, and it shows the basic ISComm sequence on a board with very little memory: initialize a parser with a static buffer, send a request to the device, and feed received bytes to the parser one at a time.  It does not use the SDK's C++ port or device classes.
 
-- Initialising the parser with `is_comm_init()` and a static receive buffer, then enabling ISB and NMEA parsing with `is_comm_enable_protocol()`.
-- Building a request into a buffer with `is_comm_get_data_to_buf()` and sending it with `Serial1.write()`.
-- Feeding received bytes to `is_comm_parse_byte()` one at a time and acting on `_PTYPE_INERTIAL_SENSE_DATA`.
-- Reading the decoded message from `comm.rxPkt` (`dataHdr.id` and `data.ptr`) and casting it to `ins_1_t`.
-- Checking that `double` is 64 bits wide, which the SDK requires.
+The header comment of the sketch describes the circuit:
 
-## Builds on
+* The Inertial Sense device is attached to Arduino serial port 1 (`Serial1`) at 115200 baud.
+* The serial monitor is open on serial port 0 (`Serial`) at 115200 baud.
 
-[1_ISComm](../../../1_Protocols/1_ISComm), which uses the same parser with the SDK's C++ port classes.
+The sketch also checks at start-up that `double` is 8 bytes wide and stops with a message if not, because the SDK data structures use 64 bit doubles.  The SDK sources that the sketch needs are copied into the sketch folder by the `ImportSdkFiles` scripts.  See the [Arduino overview](../README.md) for the other sketches.
 
-## Hardware
+## Files
 
-- 1 Inertial Sense device, connected to the board's `Serial1`. The sketch's header comment names port H4 of the device.
-- An Arduino-compatible board with a second serial port (`Serial1`) and the USB serial port (`Serial`) for the monitor. The sketch does not name a board.
-- Both ports run at 115200 baud, so the device's serial port must be set to 115200.
+#### Project Files
 
-## Build
+* [ReadIS.ino](./ReadIS.ino)
+* [ImportSdkFiles.sh](./ImportSdkFiles.sh)
+* [ImportSdkFiles.bat](./ImportSdkFiles.bat)
 
-1. From this directory run `ImportSdkFiles.sh` (Linux, macOS) or `ImportSdkFiles.bat` (Windows). It copies the SDK files into `src/ISsdk` and `src/hw-libs/printf` in this folder. See the [Arduino overview](../README.md) for the file lists.
-2. Open `ReadIS.ino` in the Arduino IDE, select your board and port, then build and upload.
+Note these are local to this folder.
 
-## Run
+#### SDK Files
 
-There are no arguments. After upload, open the Serial Monitor at 115200 baud. The sketch prints `initializing`, stops all broadcasts on the device, then requests `DID_INS_1`.
+* [data_sets.c](../../../../src/data_sets.c)
+* [data_sets.h](../../../../src/data_sets.h)
+* [ISComm.c](../../../../src/ISComm.c)
+* [ISComm.h](../../../../src/ISComm.h)
+* [ISConstants.h](../../../../src/ISConstants.h)
+* [rtk_defines.h](../../../../src/rtk_defines.h)
+* [core/types.h](../../../../src/core/types.h)
+* [printf.c](../../../../hw-libs/printf/printf.c)
+* [printf.h](../../../../hw-libs/printf/printf.h)
 
-## Expected output
+Note files/paths list entries relative to SDK `src/` folder, except the two `printf` files, which are in the SDK `hw-libs/printf/` folder.  The import scripts copy these files into `src/ISsdk` and `src/hw-libs/printf` inside this folder.
 
-After `initializing`, one line per `DID_INS_1` message. The values are illustrative.
+## Implementation
+
+### Step 1: Add Includes
+Include the ISComm header from the folder the import script creates.
+
+```C++
+#include "src/ISsdk/ISComm.h" // Run ImportSdkFiles(.bat or .sh) to copy needed SDK files into this project.
+```
+
+### Step 2: Create the parser buffer
+The parser needs a buffer to hold messages as they come in, and an `is_comm_instance_t`.  The source comment says you can make the buffer 512 bytes if memory is tight.
+
+```C++
+static uint8_t s_buffer[1024];
+static is_comm_instance_t comm;
+```
+
+### Step 3: Initialize the parser and request data
+In `setup()`, the sketch starts both serial ports, then initializes the comm instance, enables the ISB and NMEA protocols, sends a stop-broadcasts message and requests `DID_INS_1` with an offset of 0 and the size of the whole structure.  Each message is built into a buffer and written to `Serial1`.
+
+```C++
+    is_comm_init(&comm, s_buffer, sizeof(s_buffer), NULL); // TODO: Use callbacks
+    is_comm_enable_protocol(&comm, _PTYPE_INERTIAL_SENSE_DATA);
+    is_comm_enable_protocol(&comm, _PTYPE_NMEA);
+```
+```C++
+    messageSize = is_comm_get_data_to_buf(s_buffer, sizeof(s_buffer), &comm, DID_INS_1, sizeof(ins_1_t), 0, 1000);
+    Serial1.write(comm.rxBuf.start, messageSize); // Transmit the message to the inertialsense device
+```
+
+### Step 4: Parse received bytes
+In `loop()`, each byte read from `Serial1` is given to `is_comm_parse_byte()`.  It returns the protocol type of a message that has just been completed, and the sketch then switches on the data ID.
+
+```C++
+        uint32_t message_type = is_comm_parse_byte(&comm, inByte);
+        switch (message_type)
+        {
+        case _PTYPE_INERTIAL_SENSE_DATA:
+            switch (comm.rxPkt.dataHdr.id)
+            {
+            case DID_NULL:
+                break;
+            case DID_INS_1:
+                handleINSMessage((ins_1_t *)(comm.rxPkt.data.ptr));
+                break;
+```
+
+### Step 5: Print the data
+`handleINSMessage()` prints latitude, longitude and altitude, and the roll, pitch and yaw converted to degrees.  The output looks like this, with illustrative values:
 
 ```
-Lat: 40.123456	, Lon: -111.123456	, Alt: 1400.00	, roll: 0.10	, pitch: -0.20	, yaw: 	90.00
+Lat: 40.123456	, Lon: -111.123456	, Alt: 1400.00	, roll: 0.50	, pitch: -0.30	, yaw: 	115.30
 ```
 
-The code prints `, yaw: ` followed by a tab and then the value. A message with another data ID prints `Got an unexpected message DID: <n>`. If `double` is not 8 bytes the sketch prints `Inertial Sense SDK requires 64 bit double support` and stops.
+The code for the latitude print is:
 
-## Test
+```C++
+    Serial.print("Lat: ");
+    Serial.print((float)ins->lla[0], 6);
+```
 
-No automated test exists yet for this sketch. It needs a board. See the [Arduino overview](../README.md) for a compile problem with the import script.
+## Compile & Run (Arduino IDE)
 
-## SDK files used
+1. Run the SDK import script from this directory, which copies the needed SDK files into `src/ISsdk` and `src/hw-libs/printf` inside the sketch folder.
+   ``` bash
+   cd inertial-sense-sdk/ExampleProjects/7_Embedded/Arduino/ReadIS
+   ./ImportSdkFiles.sh
+   ```
+   On Windows, run `ImportSdkFiles.bat` from the same directory.
+2. Open `ReadIS.ino` in the Arduino IDE (version 2 or later).
+3. Select your board and port, then "Build and Upload".
+4. Connect the device to the board's `Serial1` pins, and open the serial monitor at 115200 baud.
 
-- [ISComm.h](../../../../src/ISComm.h) and [ISComm.c](../../../../src/ISComm.c): the parser and request encoder.
-- [data_sets.h](../../../../src/data_sets.h) and [data_sets.c](../../../../src/data_sets.c): `ins_1_t` and the `DID_*` constants.
-- [ISConstants.h](../../../../src/ISConstants.h) and [rtk_defines.h](../../../../src/rtk_defines.h): definitions used by the headers above.
-- [types.h](../../../../src/core/types.h): copied into `src/ISsdk/core`.
-- [printf.h](../../../../hw-libs/printf/printf.h) and [printf.c](../../../../hw-libs/printf/printf.c): copied by the import script.
+## Known Problems
+With the import scripts as they are, the sketch does not compile.  Compiling ReadIS for an Adafruit Feather M0 stops with `fatal error: core/base_port.h: No such file or directory`.  `data_sets.h` includes `core/base_port.h` and `ISComm.c` includes `core/msg_logger.h`, but `ReadIS/ImportSdkFiles` only copies `core/types.h`.
+
+## Support
+
+If this doesn't cover everything you need, feel free to reach out to us via <a href="support@inertialsense.com">email</a>, and we will be happy to help.

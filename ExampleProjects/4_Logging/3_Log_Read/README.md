@@ -1,77 +1,156 @@
-# Log Read (ISLoggerRead)
+# SDK: Log Read Example Project
 
-Reads a log back from disk with `cISLogger`. It loads a log directory, then walks every device log in it and reads the data sets one at a time until each log is exhausted. It needs no device.
+## Introduction
+This [Log Read Example](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/4_Logging/3_Log_Read) project demonstrates how to use the `cISLogger` C++ class in the [Inertial Sense SDK](https://github.com/inertialsense/inertial-sense-sdk) to load a log recorded from an [InertialSense](https://inertialsense.com) product (IMX or GPX) and step through the data it contains.  A simple application can be built from the provided code out of the box.  **No device is needed.  This example requires a log directory, such as one written by the [Log Write Example](../2_Log_Write).**
 
-## What you learn
+## Purpose and Design
+This project is constructed as both a walk-through and a template for users who want to read recorded data back into their own application.  It is the counterpart of the [Log Write Example](../2_Log_Write).
 
-- Loading a log with `cISLogger::LoadFromDirectory()`. It looks for files with the extension of one log type in the directory and creates one device log for each serial number it finds in the file names ([ISLoggerReadExample.cpp](ISLoggerReadExample.cpp)).
-- Listing the loaded devices with `cISLogger::DeviceLogs()`, which returns a vector of `cDeviceLog` pointers.
-- Reading data with `cDeviceLog::ReadData()`, which returns a pointer to a `p_data_buf_t` (the data header in `hdr`, and the payload) for each data set, and a null pointer at the end of the log.
-- Closing with `cISLogger::CloseAllFiles()`.
+The `cISLogger` class manages the log files of one or more devices.  `LoadFromDirectory()` opens a log directory, and `DeviceLogs()` returns one `cDeviceLog` for each device found in it.  Calling `ReadData()` on a device log returns the next data set in the log, as a `p_data_buf_t` with its header and payload, until the end of the log is reached and it returns `NULL`.
 
-The source also contains three `#if 0` blocks inside the read loop that show what you can do with each data set: pass it to `cInertialSenseDisplay::ProcessData()` and `PrintData()` for a replay display, print its data ID, or call `cISLogger::PrintStatistics()`. They are disabled, so the example as built reads the data and discards it.
+In this example, `main()` loads the log directory given on the command line, and then loops over the devices and over the data of each device.  **The code inside that loop that displays the data, prints the data set ID, or prints the log statistics is all disabled with `#if 0`.**  As the source stands, the program reads every data set in the log and does nothing with it, so the only output you will see is the start message.  The disabled blocks are there as a starting point: enable one to see what it does, or replace them with your own handling of each `p_data_buf_t`.  See this dependency (dashed) and process (solid) diagram for an overview:
 
-## Builds on
-
-[2_Log_Write](../2_Log_Write), which writes the kind of log this example reads.
-
-## Hardware
-
-None. It needs a log directory on disk, for example one written by [2_Log_Write](../2_Log_Write).
-
-## Build
-
-Prerequisite on Linux: `sudo apt install libusb-1.0-0-dev`.
-
-From the `ExampleProjects` directory, as part of the full examples build:
-
-```bash
-cmake -S . -B build
-cmake --build build
+```mermaid
+graph TD
+   A[[main]] --> B[[read loop]]
+   A -.-> C(cISLogger)
+   C -.-> D(cDeviceLog)
+   A -.-> E(cInertialSenseDisplay)
+   B --> D
+   D --> F(p_data_buf_t)
+   H[(log files)] --> C
+   %%comment
 ```
 
-The executable is `ISLoggerRead`, under `build/4_Logging/3_Log_Read/`.
+## Files
 
-Or on its own:
+#### Project Files
 
-```bash
-cmake -S 4_Logging/3_Log_Read -B build
-cmake --build build
+* [ISLoggerReadExample.cpp](./ISLoggerReadExample.cpp)
+
+Note these are local to this folder.
+
+#### SDK Files
+
+* [ISLogger.h](../../../src/ISLogger.h)
+* [ISDisplay.h](../../../src/ISDisplay.h)
+* [ISUtilities.h](../../../src/ISUtilities.h)
+* [serialPortPlatform.h](../../../src/serialPortPlatform.h)
+
+Note files/paths list entries relative to SDK `src/` folder.
+
+## Implementation
+
+### Step 1: Load the log
+The log directory is the one command line argument.  The logger is created and loads the directory.
+
+```C++
+    string logPath = argv[1];
+
+    cISLogger logger;
+    logger.LoadFromDirectory(logPath);
 ```
 
-## Run
+### Step 2: Set up the display
+`cInertialSenseDisplay` is a utility class for display and ctrl-c handling.  The display mode is set to show statistics, and the keyboard is put in non-blocking mode so that the loop can check for a key press.
 
-```
-ISLoggerRead <log directory>
-```
-
-| Argument | Meaning |
-| --- | --- |
-| `<log directory>` | The directory that contains the log files themselves, which is the timestamped subdirectory, for example `test_log/20261217_101530`, not its parent. Required. |
-
-```bash
-./ISLoggerRead test_log/20261217_101530
+```C++
+    cInertialSenseDisplay display;
+    // display.SetDisplayMode(cInertialSenseDisplay::DMODE_SCROLL);
+    // display.SetDisplayMode(cInertialSenseDisplay::DMODE_PRETTY);
+    display.SetDisplayMode(cInertialSenseDisplay::DMODE_STATS);    
+    display.SetKeyboardNonBlocking();
 ```
 
-The example calls `LoadFromDirectory()` with its default log type, `LOGTYPE_RAW`, so it only finds `.raw` files. That matches the logs written by [2_Log_Write](../2_Log_Write). A `.dat` log, which is the default format of [1_Logger](../1_Logger), is not found unless you pass `LOGTYPE_DAT` as the second argument in the source.
+### Step 3: Read the data of each device
+`DeviceLogs()` returns the device logs found in the directory.  For each device, `ReadData()` is called repeatedly until it returns `NULL`.  Each returned `p_data_buf_t` holds one data set: `data->hdr.id` is its data ID.
 
-## Expected output
+```C++
+    std::vector<shared_ptr<cDeviceLog>> devices = logger.DeviceLogs();
+    for (auto deviceLog : devices)
+    {
+        if (display.ExitProgram())
+        {
+            return 0;
+        }
 
-With the disabled `#if 0` blocks as shipped, the only line the program prints is:
-
+        p_data_buf_t* data = NULL;
+        while ((data = deviceLog->ReadData()))
+        {
 ```
-Started CISLogger read.  Press ctrl-c to quit.
+
+The three blocks inside the loop are each disabled with `#if 0`.  The first shows the data using the display class, the second prints the data ID, and the third prints the log statistics:
+
+```C++
+#if 0
+            double replaySpeedX = 0;    // Set to zero for non-realtime, fast as possible
+            display.ProcessData(data, true, replaySpeedX);
+            display.PrintData();
+#endif
+
+#if 0
+            printf("ID: %3d\n", data->hdr.id);
+#endif
+
+#if 0
+            logger.PrintStatistics();
+#endif
 ```
 
-It then reads every data set in the log and exits. Reading is not paced, so it finishes as fast as the disk allows. The example does not check the return value of `LoadFromDirectory()`, so a directory with no matching files gives the same output and an empty read. To see the data, enable one of the `#if 0` blocks in the source and rebuild.
+### Step 4: Close the log
+After each device, the example checks the keyboard.  When all devices have been read, the terminal mode is restored and the log files are closed.
 
-## Test
+```C++
+    // Revert non-blocking keyboard
+    display.ResetTerminalMode();
 
-No automated test exists yet for this example. To check it by hand, run it on a log directory written by [2_Log_Write](../2_Log_Write) and confirm it prints the line above and exits. Enable the `printf("ID: ...")` block to see the data IDs in the log.
+    logger.CloseAllFiles();
+```
 
-## SDK files used
+## Compile & Run (Linux)
 
-- [ISLogger.h](../../../src/ISLogger.h): `cISLogger`, `LoadFromDirectory()`, `DeviceLogs()` and `CloseAllFiles()`.
-- [DeviceLog.h](../../../src/DeviceLog.h): `cDeviceLog` and `ReadData()`.
-- [ISDisplay.h](../../../src/ISDisplay.h): `cInertialSenseDisplay`, used for the display mode and keyboard handling.
-- [ISComm.h](../../../src/ISComm.h): `p_data_buf_t`.
+1. Install necessary dependencies
+   ``` bash
+   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
+   sudo apt update && sudo apt install libusb-1.0-0-dev
+   ```
+2. Create build directory
+   ``` bash
+   cd inertial-sense-sdk/ExampleProjects/4_Logging/3_Log_Read
+   mkdir build
+   ```
+3. Run cmake from within build directory
+   ``` bash
+   cd build
+   cmake ..
+   ```
+4. Compile using make
+   ``` bash
+   make
+   ```
+5. Run executable, with one argument identifying the log directory
+   ``` bash
+   ./ISLoggerRead sandbox/20241101_123142
+   ```
+6. View output from the application.  With the display code disabled as it is in the source, this is all the program prints:
+   ```
+   Started CISLogger read.  Press ctrl-c to quit.
+   ```
+   If no argument is given, the program prints `Provide the log directory as an argument: $ ./ISLoggerReadExample sandbox/20241101_123142` and exits.
+
+## Compile & Run (Windows MS Visual Studio)
+
+1. **Open Visual Studio:** Start Microsoft Visual Studio.
+2. **Open the CMake Project:**
+
+   - Go to **File** > **Open** > **CMake...**.
+   - Navigate to the folder containing your CMake project (where the **CMakeLists.txt** file is located).
+   - Select the **CMakeLists.txt** file and click **Open**.
+
+3. **Build the Project:** (F7)
+
+4. **Run the Executable:** run `ISLoggerRead.exe` from the build output folder, passing the log directory as the argument.
+
+## Support
+
+If this doesn't cover everything you need, feel free to reach out to us via <a href="support@inertialsense.com">email</a>, and we will be happy to help.

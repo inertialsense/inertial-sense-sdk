@@ -1,73 +1,157 @@
-# Minimal ISDevice
+# SDK: Minimal ISDevice Example Project
 
-Connects to an Inertial Sense IMX-5 on a named serial port through the SDK's `ISDevice` class, asks it for `DID_SYS_PARAMS` at a regular interval and prints what arrives. `ISDevice` takes over the work the earlier examples do by hand: opening the port, identifying the device, parsing and dispatching messages.
+## Introduction
+This [Minimal ISDevice Example](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/2_Devices/1_Minimal_ISDevice) project demonstrates the most direct way to connect to a known Inertial Sense device and stream data from it using the `ISDevice` class of the Inertial Sense SDK.  It needs one Inertial Sense IMX-5 device connected to the computer through a serial or USB serial port.
 
-## What you learn
+## Purpose and Design
+`ISDevice` represents one connected device.  It owns the conversation with the device: connecting and validating it, reading its device information and configuration, requesting data, and parsing what comes back.  The port that carries the conversation is a `port_handle_t`, which `SerialPortFactory` creates from a port name.
 
-- Creating a port handle with `SerialPortFactory::getInstance().bindPort()`.
-- Creating an `ISDevice` bound to that port. It must be owned by a `std::shared_ptr` (`std::make_shared<ISDevice>(IS_HARDWARE_IMX_5_0, port)`), because `connect()`, `validate()` and `step()` call `shared_from_this()` internally.
-- `ISDevice::connect()`, which opens the port if needed and checks that the device speaks an Inertial Sense protocol, and `ISDevice::validate()`, which waits for the device information and flash configuration.
-- Stopping the streams the device had running with `StopBroadcasts(true)` (all ports), then requesting one data set with `BroadcastBinaryData(DID_SYS_PARAMS, 500)`. The second argument is a multiple of the data set's base period.
-- Receiving data with `registerIsbDataHandler()`. The callback `isbDataHandler()` passes each message to `ISDevice::onIsbDataHandler()` through its context pointer, then prints it with `cInertialSenseDisplay::DataToString()`.
-- Driving the device from a loop that calls `ISDevice::step()` about every millisecond.
+Our example binds a `port_handle_t` to the serial port named on the command line, creates an `ISDevice` for an IMX-5.0 on that port, connects to it, stops any data the device already streams, and asks for `DID_SYS_PARAMS` messages.  A data handler that you register with the device is called for each message that arrives, and prints it to standard output.  The application then calls `ISDevice::step()` in a loop for as long as the port stays open, which is what moves data between the port, the device and your handler.
 
-The source holds two versions of `main`. `main_minimal()` is the one that is built. `main_explained()` is the same program with the port steps written out (`portIsValid()`, `portIsOpened()`, `portOpen()`, then `validate(3000)`) and comments on each; it is compiled only when `EXPLAINED` is defined, which the `CMakeLists.txt` does not do. It streams `DID_SYS_PARAMS` every 5000 periods instead of 500.
+[ISDeviceExample1.cpp](./ISDeviceExample1.cpp) contains two versions of the application flow.  `main_minimal()` is the one that is built.  `main_explained()` does the same job with the individual port and device operations written out and documented in comments, and it is only compiled if you define `EXPLAINED` when building.  The Steps below follow `main_minimal()` and point out where `main_explained()` shows more.
 
-## Builds on
-
-[1_ISComm](../../1_Protocols/1_ISComm), which opens the same kind of port and parses the protocol by hand. `ISDevice` wraps those steps.
-
-## Hardware
-
-1 Inertial Sense IMX-5 device connected to a serial port or USB serial port. The example constructs the device as `IS_HARDWARE_IMX_5_0`, so other device types are not what it is written for. No external service.
-
-## Build
-
-From the `ExampleProjects` directory, as part of the full examples build:
-
-```bash
-cmake -S . -B build
-cmake --build build
+See this dependency (dashed) and process (solid) diagram for an overview:
+```mermaid
+graph TD
+   A[[main_minimal]] --> F[[step loop]]
+   A -.-> B(SerialPortFactory)
+   B -.-> C(port_handle_t)
+   A -.-> D(ISDevice)
+   D -.-> C
+   A -.-> E(isbDataHandler)
+   F <--> D
+   E -.-> G(cInertialSenseDisplay)
 ```
 
-The executable is `build/2_Devices/1_Minimal_ISDevice/ISDeviceBasics1`.
+## Files
 
-Or on its own:
+#### Project Files
 
-```bash
-cmake -S 2_Devices/1_Minimal_ISDevice -B build
-cmake --build build
+* [ISDeviceExample1.cpp](./ISDeviceExample1.cpp)
+
+Note these are local to this folder.
+
+#### SDK Files
+
+* [ISDevice.h](../../../src/ISDevice.h)
+* [ISDisplay.h](../../../src/ISDisplay.h)
+* [PortFactory.h](../../../src/PortFactory.h)
+* [core/base_port.h](../../../src/core/base_port.h)
+
+Note files/paths list entries relative to SDK `src/` folder.
+
+## Implementation
+
+### Step 1: Add Includes
+Include the port factory, the device class and the display helper.
+
+```C++
+#include "PortFactory.h"
+#include "ISDevice.h"
+#include "ISDisplay.h"
 ```
 
-On Linux install the libusb development package first (`sudo apt install libusb-1.0-0-dev`), and add your user to the `dialout` group to open serial ports (`sudo usermod -a -G dialout $USER`, then log out and in).
+### Step 2: Create a Data Handler
+The `ISDevice` calls the handler you register each time data arrives from the device.  The `ctx` argument is the `ISDevice` that received the message, and the device still has to process the data itself, so the handler passes it back with `onIsbDataHandler()`.  After that you can look at the data ID and use the `cInertialSenseDisplay` helper to format the payload.  Returning 0 means the message was handled.
 
-## Run
+```C++
+int isbDataHandler(void* ctx, p_data_t* data, port_handle_t port) {
+    if (ctx) ((ISDevice*)ctx)->onIsbDataHandler(data, port);
 
-```
-ISDeviceBasics1 [port]
-```
-
-| Argument | Meaning |
-| --- | --- |
-| `port` | The serial port of the device. Optional. The default is `/dev/ttyACM0` on Linux and `COMM1` on other platforms. |
-
-```bash
-./ISDeviceBasics1 /dev/ttyACM0
+    if ((data->hdr.id == DID_SYS_PARAMS) || (data->hdr.id == DID_GNSS1_POS) || (data->hdr.id == DID_INS_1))
+        std::cout << isDisplay.DataToString((const p_data_t*)data);
+    return 0;
+}
 ```
 
-If `connect()` fails the program prints `Could not connect to device on port <name>` and exits with 1. Otherwise it runs while the port is open, so stop it with Ctrl+C.
+### Step 3: Get a Port and Create the Device
+Bind a `port_handle_t` to the named port, and create an IMX-5.0 `ISDevice` on it.  `ISDevice` uses `shared_from_this()` internally, so it has to be owned by a `std::shared_ptr`, as `std::make_shared` does here.
 
-## Expected output
+```C++
+    // get a port handle for the specified serial port
+    port_handle_t port = SerialPortFactory::getInstance().bindPort(portStr);
 
-The callback prints the text from `cInertialSenseDisplay::DataToString()` for `DID_SYS_PARAMS`, `DID_GNSS1_POS` and `DID_INS_1` messages. Only `DID_SYS_PARAMS` is requested, so that is the one that appears, about every 500 base periods. The display class formats it as a block of text; its exact layout and values depend on the device and the SDK version, so none is shown here. To see the other two, add `BroadcastBinaryData()` calls for them.
+    // create a new IMX-5.0 device and bind the associated port
+```
 
-## Test
+```C++
+    std::shared_ptr<ISDevice> device = std::make_shared<ISDevice>(IS_HARDWARE_IMX_5_0, port);
+```
 
-No automated test exists yet for this example.
+`main_explained()` shows the same operations step by step: checking the handle with `portIsValid()`, opening it with `portOpen()`, and checking the device with `isConnected()`.
 
-## SDK files used
+### Step 4: Connect, Configure and Stream
+`connect()` validates and opens the port (if it is not already open), and exchanges device information and configuration with the device.  We then stop the broadcasts the device streams by default, register our handler, and request `DID_SYS_PARAMS`.  The second argument of `BroadcastBinaryData()` is the period multiplier for that data ID.
 
-- [ISDevice.h](../../../src/ISDevice.h): `ISDevice` and the `connect()`, `validate()`, `step()`, `StopBroadcasts()`, `BroadcastBinaryData()` and `registerIsbDataHandler()` methods.
-- [PortFactory.h](../../../src/PortFactory.h): `SerialPortFactory` and `bindPort()`.
-- [ISDisplay.h](../../../src/ISDisplay.h): `cInertialSenseDisplay` and `DataToString()`.
-- [data_sets.h](../../../src/data_sets.h): `DID_SYS_PARAMS`, `DID_GNSS1_POS` and `DID_INS_1`.
+```C++
+    // connect to the device
+    if (!device->connect()) {
+        std::cerr << "Could not connect to device on port " << device->getPortName() << std::endl;
+        exit(1);
+    }
+
+    device->validate();
+    device->StopBroadcasts(true);                       // stop all other messages
+    device->registerIsbDataHandler(isbDataHandler);     // register our data handler
+    device->BroadcastBinaryData(DID_SYS_PARAMS, 500);   // request the data of interest at the specified interval
+```
+
+### Step 5: Run the Step Loop
+Call `ISDevice::step()` periodically, about every millisecond, for as long as the port is open.  This processes all incoming data and calls your handler.
+
+```C++
+    while (portIsOpened(device->port)) {                // and then spin as long as the port is open
+        device->step();                                 // this processes all incoming data, and calls out handler, etc
+        SLEEP_MS(1);
+    }
+```
+
+## Compile & Run (Linux)
+
+1. Install necessary dependencies
+   ``` bash
+   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
+   sudo apt update && sudo apt install libusb-1.0-0-dev
+   ```
+2. Create build directory
+   ``` bash
+   cd inertial-sense-sdk/ExampleProjects/2_Devices/1_Minimal_ISDevice
+   mkdir build
+   ```
+3. Run cmake from within build directory
+   ``` bash
+   cd build
+   cmake ..
+   ```
+4. Compile using make
+   ``` bash
+   make
+   ```
+5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication.
+   ```bash
+   sudo usermod -a -G dialout $USER
+   sudo usermod -a -G plugdev $USER
+   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
+   (reboot computer)
+   ```
+6. Run executable.  The optional argument is the serial port; if it is omitted the program uses `/dev/ttyACM0` on Linux.
+   ``` bash
+   ./ISDeviceBasics1 /dev/ttyACM0
+   ```
+7. The program prints the `DID_SYS_PARAMS` messages it receives, formatted by `cInertialSenseDisplay`, until the port closes or you end it with Ctrl+C.  If the connection fails, it prints `Could not connect to device on port <port>` and exits.
+
+   To build the explained version, add `-DCMAKE_CXX_FLAGS=-DEXPLAINED` to the `cmake ..` command.  That version prints `Allocated device ...` and `Validated device ...` lines with the device description, and requests `DID_SYS_PARAMS` every 5000 times its base period.
+
+## Compile & Run (Windows MS Visual Studio)
+
+1. Install Visual Studio with the "Desktop development with C++" workload, which includes the CMake tools.
+2. Open the folder `inertial-sense-sdk/ExampleProjects/` in Visual Studio (Open a local folder).
+3. Build All.
+4. Run the executable, passing the COM port as the argument, for example
+   ``` bash
+   C:\inertial-sense-sdk\ExampleProjects\build\...\ISDeviceBasics1.exe COM3
+   ```
+
+## Support
+
+If this doesn't cover everything you need, feel free to reach out to us via <a href="support@inertialsense.com">email</a>, and we will be happy to help.
