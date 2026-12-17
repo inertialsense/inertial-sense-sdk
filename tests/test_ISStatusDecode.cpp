@@ -10,6 +10,7 @@
  *  2. Structured decode: the table exposes the masks/shifts/values/error-classification a
  *     consumer (Logalyzer's status-ribbon chart) needs.
  *
+ * @author Kyle Mallory on 2026-07-17
  * @copyright Copyright (c) 2026 Inertial Sense, Inc. All rights reserved.
  */
 
@@ -1844,4 +1845,47 @@ TEST(ISStatusDecode, SensorConfig_AllBitsSetDoesNotCrash)
     ASSERT_NE(dec, nullptr);
     const std::string rendered = RenderStatusFromDecode(*dec, 0xFFFFFFFFu);
     EXPECT_FALSE(rendered.empty());
+}
+
+/**
+ * A satellite's status word decodes to named fields: a used, healthy satellite with an RTK fix and locked
+ * signals must read as such, and the same field routes by DID rather than by the shared name "status".
+ */
+TEST(ISStatusDecode, SatSvStatus_DecodesUsedHealthAndRtkFix)
+{
+    const status_field_decode_t* dec = GetStatusDecode(DID_GNSS1_SAT, "sat.status");
+    ASSERT_NE(dec, nullptr);
+    EXPECT_EQ(dec, GetStatusDecodeByField("gnssSatSvStatus"));
+    EXPECT_EQ(dec, GetStatusDecode(DID_GNSS2_SAT, "status"));
+    const uint32_t v = SAT_SIG_QUALITY_CODE_CARRIER_TIME_SYNC_1 | SAT_SV_STATUS_USED_IN_SOLUTION | SAT_SV_STATUS_HEALTH_GOOD
+                     | (SAT_SV_STATUS_RTK_SOL_FIX_STATUS_FIX << SAT_SV_STATUS_RTK_SOL_FIX_STATUS_OFFSET);
+    const std::string r = RenderStatusFromDecode(*dec, v);
+    EXPECT_NE(r.find("Code and carrier locked"), std::string::npos);
+    EXPECT_NE(r.find("Used in solution"), std::string::npos);
+    EXPECT_NE(r.find("Healthy"), std::string::npos);
+    EXPECT_NE(r.find("Fix"), std::string::npos);
+    EXPECT_EQ(r.find("Unhealthy"), std::string::npos);
+}
+
+/** An unhealthy satellite is an error state, and the ephemeris pulse bits are named. */
+TEST(ISStatusDecode, SatSvStatus_UnhealthyIsErrorAndEphemerisBitsNamed)
+{
+    const status_field_decode_t* dec = GetStatusDecodeByField("gnssSatSvStatus");
+    ASSERT_NE(dec, nullptr);
+    EXPECT_NE(dec->errorMask & SAT_SV_STATUS_HEALTH_BAD, 0u);
+    const std::string r = RenderStatusFromDecode(*dec, SAT_SV_STATUS_HEALTH_BAD | SAT_SV_STATUS_RTK_EPH_RTCM_PULSE | SAT_SV_STATUS_RTK_EPH_SEND_PULSE);
+    EXPECT_NE(r.find("Unhealthy"), std::string::npos);
+    EXPECT_NE(r.find("Ephemeris received (RTCM)"), std::string::npos);
+    EXPECT_NE(r.find("Ephemeris sent"), std::string::npos);
+}
+
+/** A signal's status word decodes health and use in the solution, routed from the signal DIDs. */
+TEST(ISStatusDecode, SatSigStatus_DecodesHealthAndUse)
+{
+    const status_field_decode_t* dec = GetStatusDecode(DID_GNSS2_SIG, "sig.status");
+    ASSERT_NE(dec, nullptr);
+    EXPECT_EQ(dec, GetStatusDecodeByField("gnssSatSigStatus"));
+    const std::string r = RenderStatusFromDecode(*dec, SAT_SIG_STATUS_HEALTH_GOOD | SAT_SIG_STATUS_USED_IN_SOLUTION);
+    EXPECT_NE(r.find("Healthy"), std::string::npos);
+    EXPECT_NE(r.find("Used in solution"), std::string::npos);
 }
