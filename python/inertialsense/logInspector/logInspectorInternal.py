@@ -250,14 +250,14 @@ class logInspectorInternal(LogInspectorWindow):
             subprocess.Popen(['gedit', filename])
 
     def changeShowReferenceCheckbox(self, state):
-        enabled = (state == int(Qt.CheckState.Checked))
+        enabled = (state == Qt.CheckState.Checked.value)
         for mplot in self.mplots:
             if mplot.plotter:
                 mplot.plotter.enableReference(enabled)
         self.updatePlot()
 
     def changeShowUcalCheckbox(self, state):
-        enabled = (state == int(Qt.CheckState.Checked))
+        enabled = (state == Qt.CheckState.Checked.value)
         for mplot in self.mplots:
             if mplot.plotter:
                 mplot.plotter.enableUcal(enabled)
