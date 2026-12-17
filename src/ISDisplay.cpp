@@ -10,6 +10,16 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+/**
+ * @file ISDisplay.cpp
+ * @brief Console/terminal display and formatting helper for cltool-style host applications:
+ *        renders received device data sets as human-readable text, tracks per-DID receive
+ *        statistics, and drives an interactive terminal UI for viewing/editing a data set.
+ *
+ * @author Jeff Johnson on 2017-02-10
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include <stdio.h>
 #include <iostream>
 #include <sstream>
@@ -2353,6 +2363,53 @@ std::string cInertialSenseDisplay::DataToStringDebugArray(const debug_array_t &d
     return buf;
 }
 
+namespace {
+constexpr double PORT_MON_BYTES_PER_KIB = 1024.0;  //!< Port monitor sizes and rates are in KiB (1024 bytes, IEC), not KB (1000 bytes); the display labels them KiB and KiB/s
+constexpr size_t PORT_MON_KIB_STR_SIZE = 16;       //!< Buffer size for one formatted KiB value, e.g. "4194304" or "0.001"
+}  // namespace
+
+/**
+ * @brief Formats a byte count as kibibytes (KiB, 1024 bytes per KiB) for the port monitor view.
+ *
+ * Called by DataToStringPortMonitor() for each port's rx/tx byte totals and byte rates. The display labels the
+ * results KiB and KiB/s, the unambiguous IEC name for 1024 bytes, so no other unit note is needed. The value is
+ * shown with 4 significant digits and trailing zeros trimmed. Decimals are capped at 3 (x.yyy) and the integer
+ * part is never truncated, for example 0.879, 0.293, 1.5, 121.6 and 12345. A nonzero count never displays as 0: it
+ * is floored at 0.001, so any traffic at all is visible.
+ *
+ * @param bytes the byte count (or bytes per second) to format
+ * @param str the buffer that receives the null-terminated text
+ * @param strSize the size of str in bytes
+ * @return the number of characters written, not counting the terminator; 0 if str is null or too small
+ */
+int cInertialSenseDisplay::FormatKibiBytes(uint32_t bytes, char* str, size_t strSize) {
+    if (str == nullptr || strSize == 0) return 0;
+
+    const double kb = (double)bytes / PORT_MON_BYTES_PER_KIB;
+    int decimals = 0;  // 4 significant digits, decimals capped at 3 (x.yyy): more decimals for smaller values
+    if (kb < 10.0)
+        decimals = 3;
+    else if (kb < 100.0)
+        decimals = 2;
+    else if (kb < 1000.0)
+        decimals = 1;
+
+    int len = snprintf(str, strSize, "%.*f", decimals, kb);
+    if (len < 0 || (size_t)len >= strSize) {
+        str[0] = '\0';
+        return 0;
+    }
+
+    if (decimals > 0) {  // Trim trailing zeros, and the decimal point if nothing follows it
+        while (len > 0 && str[len - 1] == '0') str[--len] = '\0';
+        if (len > 0 && str[len - 1] == '.') str[--len] = '\0';
+    }
+
+    if (bytes != 0 && strcmp(str, "0") == 0) len = snprintf(str, strSize, "0.001");  // any traffic at all must be visible
+
+    return len;
+}
+
 /**
  * @brief Formats the specified DID (of type debug_array_t) into its array components of
  * 9 integers, 9 floats, and 3 doubles.
@@ -2405,10 +2462,13 @@ std::string cInertialSenseDisplay::DataToStringPortMonitor(const port_monitor_t 
             }
             ptr += SNPRINTF(ptr, ptrEnd - ptr, "Port \'%s.%d\' [Status: %s (0x%08x)]\n", portTypeNames[portTypeIdx], portId, desc, st);
         }
-        ptr += SNPRINTF(ptr, ptrEnd - ptr, "\trx:  %u Kbytes,  %u KB/s,  %u errors,  %u overflows\n",
-                        portMon.port[pIdx].rxBytes / 1024, portMon.port[pIdx].rxBytesPerSec / 1024, portMon.port[pIdx].rxChecksumErrors, portMon.port[pIdx].rxOverflows);
-        ptr += SNPRINTF(ptr, ptrEnd - ptr, "\ttx:  %u Kbytes,  %u KB/s,  %u dropped,  %u drops\n",
-                        portMon.port[pIdx].txBytes / 1024, portMon.port[pIdx].txBytesPerSec / 1024, portMon.port[pIdx].txBytesDropped, portMon.port[pIdx].txDataDrops);
+        char rxKib[PORT_MON_KIB_STR_SIZE], rxKibps[PORT_MON_KIB_STR_SIZE], txKib[PORT_MON_KIB_STR_SIZE], txKibps[PORT_MON_KIB_STR_SIZE];
+        FormatKibiBytes(portMon.port[pIdx].rxBytes, rxKib, sizeof(rxKib));
+        FormatKibiBytes(portMon.port[pIdx].rxBytesPerSec, rxKibps, sizeof(rxKibps));
+        FormatKibiBytes(portMon.port[pIdx].txBytes, txKib, sizeof(txKib));
+        FormatKibiBytes(portMon.port[pIdx].txBytesPerSec, txKibps, sizeof(txKibps));
+        ptr += SNPRINTF(ptr, ptrEnd - ptr, "\trx:  %s KiB,  %s KiB/s,  %u errors,  %u overflows\n", rxKib, rxKibps, portMon.port[pIdx].rxChecksumErrors, portMon.port[pIdx].rxOverflows);
+        ptr += SNPRINTF(ptr, ptrEnd - ptr, "\ttx:  %s KiB,  %s KiB/s,  %u dropped,  %u drops\n", txKib, txKibps, portMon.port[pIdx].txBytesDropped, portMon.port[pIdx].txDataDrops);
     }
 
     return buf;
