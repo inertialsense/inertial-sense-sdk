@@ -6,7 +6,7 @@
  *        lifecycle (start/poll/cancel/join) and callback contract.
  *
  * @author Dave Cutting
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved. See the MIT
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
  *            license text below.
  */
 
@@ -292,6 +292,12 @@ private:
     static void update_thread_libusb(void* context);
     static void mgmt_thread_libusb(void* context);
     static bool true_if_cancelled(void);
+
+#ifdef SDK_UNIT_TEST
+    // White-box access for the host unit tests (tests/test_ISBootloaderLibusb.cpp), so the DFU management thread can be run
+    // without a device. Compiled only in the unit-test build (SDK_UNIT_TEST); adds no member, so the class layout is unchanged.
+    friend class ISBootloaderThreadLibusbFixture;
+#endif
 
     static ISBootloader::firmwares_t m_firmware;
     

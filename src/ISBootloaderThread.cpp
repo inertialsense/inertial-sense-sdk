@@ -1,7 +1,21 @@
+/**
+ * @file ISBootloaderThread.cpp
+ * @brief Drives one or more bootloader sessions concurrently, one worker thread per serial port or libusb DFU device
+ *
+ * Sequences the update of every connected device: a management thread discovers DFU-mode devices through libusb, a
+ * worker per serial port or DFU device mode-switches and flashes it, and the update loop joins them, reports
+ * progress and decides when the sequence has finished. See ISBootloaderThread.h for the thread lifecycle and
+ * callback contract.
+ *
+ * @author Dave Cutting on 2022-04-01
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
+ *            license text below.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -14,6 +28,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "TcpPortFactory.h"
 #include "PortFactory.h"
 #include "ISBootloaderDFU.h"
+#include "ISLibusbApi.h"
 #include "ISBootloaderAPP.h"
 #include "ISBootloaderISB.h"
 #include "ISBootloaderSAMBA.h"
@@ -53,12 +68,26 @@ map<std::string, port_handle_t> cISBootloaderThread::m_boundPorts;
 set<std::string> cISBootloaderThread::m_urlPhaseStarted;
 vector<cISBootloaderThread::thread_libusb_t*> cISBootloaderThread::m_libusb_threads;
 
+/**
+ * Management thread that discovers DFU-mode devices through libusb and starts one update worker for each.
+ *
+ * It rescans the bus periodically. A device that already has a worker, identified by its serial number, is not
+ * started again. The thread runs until the update sequence ends.
+ *
+ * When libusb cannot be initialised, as on a host with no USB bus, there is no DFU device to find and no libusb context to
+ * enumerate, so the thread records that in m_use_dfu and returns at once.
+ * @param context unused
+ */
 void cISBootloaderThread::mgmt_thread_libusb(void* context)
 {
     (void)context;
 
     // Initialize libusb
-    m_use_dfu = libusb_init(NULL) == LIBUSB_SUCCESS;
+    m_use_dfu = libusbApi().init(NULL) == LIBUSB_SUCCESS;
+    if (!m_use_dfu) {
+        log_warn(IS_LOG_FWUPDATE, "DFU: libusb_init() failed -- DFU device discovery disabled");
+        return;
+    }
 
     is_dfu_list dfu_list;                       // List of libusb devices connected
 
