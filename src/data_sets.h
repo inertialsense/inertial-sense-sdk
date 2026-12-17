@@ -3950,8 +3950,8 @@ typedef struct PACKED
 
     /**
      * (dBHz) GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in each GNSS receiver's own position solution
-     * (u-blox, Septentrio mosaic, GPX/CXD5610). Raising it lowers satsUsed and raises cnoMean. 0 leaves the receivers' own limits (5 or less for GPX/CXD5610).
-     * A NovAtel receiver has no C/N0 limit for its solution and is not affected; its cnoMean is the mean C/N0 of the satellites its solution uses.
+     * (u-blox, Septentrio mosaic, GPX/CXD5610). Satellites below it are left out of cnoMean (u-blox, Septentrio mosaic, GPX/CXD5610, NovAtel).
+     * Raising it lowers satsUsed and raises cnoMean. 0 leaves the receivers' own limits (5 or less for GPX/CXD5610). A NovAtel receiver has no C/N0 limit for its own solution, so for it the minimum applies only to cnoMean.
      */
     uint8_t                 gnssCn0Minimum;
 
