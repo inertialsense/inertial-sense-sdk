@@ -43,6 +43,22 @@ TEST(ISDisplayPortMonitor, DecimalsCappedAtThree) {  // x.yyy: 4 significant dig
     EXPECT_EQ(kib(2503), "2.444");
 }
 
+TEST(ISDisplayPortMonitor, RoundsToNearest) {  // Rounds to the nearest displayed digit, not truncating
+    EXPECT_EQ(kib(2400), "2.344");             // 2.34375 -> down
+    EXPECT_EQ(kib(2401), "2.345");             // 2.34473 -> up
+    EXPECT_EQ(kib(2402), "2.346");             // 2.34570 -> up
+    EXPECT_EQ(kib(12641), "12.34");            // 12.3447 -> down
+    EXPECT_EQ(kib(12647), "12.35");            // 12.3506 -> up
+    EXPECT_EQ(kib(124500), "121.6");           // 121.582 -> up
+}
+
+TEST(ISDisplayPortMonitor, RoundingCarriesIntoTheNextDigit) {  // Rounding up can carry into a new integer digit; the result is still correct and has no stray decimals
+    EXPECT_EQ(kib(1023), "0.999");                             // 0.99902
+    EXPECT_EQ(kib(10239), "9.999");                            // 9.99902
+    EXPECT_EQ(kib(102399), "100");                             // 99.99902 -> "100.00" -> "100"
+    EXPECT_EQ(kib(1023999), "1000");                           // 999.99902 -> "1000.0" -> "1000"
+}
+
 TEST(ISDisplayPortMonitor, NonzeroNeverShowsZero) {
     EXPECT_EQ(kib(1), "0.001");
     EXPECT_EQ(kib(2), "0.002");
