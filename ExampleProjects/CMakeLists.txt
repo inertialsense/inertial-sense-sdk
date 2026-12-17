@@ -40,14 +40,8 @@ set(IS_EXAMPLE_DIRS
     7_Embedded/Linux_SPI_RPi5
 )
 
-# Directories that contain a CMakeLists.txt but are deliberately not built here, each with the reason.
-set(IS_EXAMPLE_DIRS_EXCLUDED
-    ISLog               # stub, full example lands with SN-7900
-    ISLogReader         # stub, full example lands with SN-7900
-    ISLogReaderTyped    # stub, full example lands with SN-7900
-    ISLogWriter         # stub, full example lands with SN-7900
-    ISTimeResolver      # stub, full example lands with SN-7900
-)
+# Directories that contain a CMakeLists.txt but are deliberately not built here. Each entry needs a comment giving the reason.
+set(IS_EXAMPLE_DIRS_EXCLUDED)
 
 foreach(example_dir IN LISTS IS_EXAMPLE_DIRS)
     add_subdirectory(${example_dir})
