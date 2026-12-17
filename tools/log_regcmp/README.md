@@ -1,106 +1,88 @@
-# SDK: Data Log Reader Example Project
+# log_regcmp
 
-This [ISLogReaderExample](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/InertialSense_log_reader_RegCmp) project demonstrates data logging with the <a href="https://inertialsense.com">InertialSense</a> products (uINS, uAHRS, and uIMU) using the Inertial Sense SDK.
+A command-line utility that reads a recorded log directory and extracts the `DID_EVENT` messages in it into files. Register dumps from the IMX and GPX are written as readable text; event payloads that carry raw streams (receiver data and similar) are written as binary files. It exists to compare peripheral register state (UART, DMA and GPIO) captured on a device. It is an internal diagnostic tool, not a teaching example. The CMake project name, and the executable name, is `LogReader_RegCmp`; the source is [LogReader_RegCmp.cpp](LogReader_RegCmp.cpp).
 
-## Files
+`DID_EVENT` is marked internal use only in [data_sets.h](../../src/data_sets.h), so the logs this tool reads come from firmware builds that record those events.
 
-#### Project Files
+## What it does
 
-* [ISLogReaderExample.cpp](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/InertialSense_log_reader_RegCmp/ISLogReaderExample.cpp)
+1. Loads the log directory given on the command line with `cISLogger::LoadFromDirectory()` as a raw log (`LOGTYPE_RAW`), for all serial numbers.
+2. Creates an output directory `out/` in the current working directory, and inside it one `SN-<serial number>` directory per device found in the log.
+3. Reads every message of each device with `cISLogger::ReadData()`. For each `DID_EVENT` message it looks at the event's `msgTypeID`:
+   - Register and configuration events are decoded into local copies of the register structures and written as text, one `0x%08x` value per line with the register name. The files are `IMX_GPIO.txt`, `IMX_DMA0_chan.txt`, `IMX_DMA0_inst.txt`, `IMX_Ser0_reg.txt`, `IMX_Ser0_cfg.txt`, `GPX_DMA0_reg.txt`, `GPX_DMA0_chan.txt`, `GPX_Ser0_reg.txt`, `GPX_Ser0_cfg.txt` and `GPX_GPIO_Rx0_reg.txt`.
+   - Raw and ASCII events are appended to `out.raw` and `out.txt`.
+   - Receiver streams are appended to `rcvr1.rtcm`, `rcvr2.rtcm`, `rcvr_ext.rtcm`, `rcvr1.sbp` and `rcvr2.sbp`.
+   - Any other event type is appended to `UNKNOWN_<type>.Bin`, and a message `Event type <n> found but is not supported` is printed.
+4. Prints progress every 5000 messages.
 
-#### SDK Files
+The register structures in the source are local copies of the IMX and GPX peripheral layouts. Event payloads whose size is larger than the local structure are skipped.
 
-* [SDK](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src)
+Files are opened in append mode. Run the tool with an empty or absent `out/` directory, or delete the old files first; a second run on the same directory adds to the files from the first.
 
+## Builds on
 
-## Implementation
+Nothing. It reads logs with `cISLogger`, which [3_Log_Read](../../ExampleProjects/4_Logging/3_Log_Read) shows as an example.
 
-### Step 1: Add Includes
+## Hardware
 
-```C++
-// Change these include paths to the correct paths for your project
-#include "../../src/InertialSense.h"
+None. It reads a log directory from disk. The log must contain `DID_EVENT` messages from a device, or the output directory will be empty.
+
+## Build
+
+The tool is built as part of the examples build. From the `ExampleProjects` directory:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
-### Step 2: Instantiate InertialSense class
+The executable is `build/tools_log_regcmp/LogReader_RegCmp`.
 
-```C++
-	// InertialSense class wraps communications and logging in a convenient, easy to use class
-	InertialSense inertialSense(dataCallback);
-	if (!inertialSense.Open(argv[1]))
-	{
-		std::cout << "Failed to open com port at " << argv[1] << std::endl;
-	}
+Or on its own from the SDK root:
+
+```bash
+cmake -S tools/log_regcmp -B build
+cmake --build build
 ```
 
-### Step 3: Enable data logger
+Its [CMakeLists.txt](CMakeLists.txt) includes `../../ExampleProjects/cmake/is_example.cmake`, so it needs the same prerequisites as the examples: on Linux, `sudo apt install libusb-1.0-0-dev`.
 
-```C++
-	// get log type from command line
-	cISLogger::sSaveOptions options;
-	options.logType = (argc < 3 ? cISLogger::LOGTYPE_DAT : cISLogger::ParseLogType(argv[2]));
-	inertialSense.EnableLogger(true, "", options);
+## Run
+
+```
+LogReader_RegCmp <log_directory>
 ```
 
-### Step 4: Enable data broadcasting
+| Argument | Meaning |
+| --- | --- |
+| `<log_directory>` | Path of the data log directory, for example one of the timestamped folders the SDK logger creates |
 
-```C++
-	// broadcast the standard set of post processing messages (ins, imu, etc.)
-	inertialSense.BroadcastBinaryDataRmcPreset();
+With no argument the tool prints a request for the log directory path and exits with a non-zero status. The output directory is always `out/` relative to where you run the tool.
 
-	// instead of the rmc preset (real-time message controller) you can request individual messages...
-	// inertialSense.BroadcastBinaryData(DID_IMU, 10); // imu every 10 milliseconds (100 hz)
+```bash
+./LogReader_RegCmp ~/Logs/20180716_172323
 ```
 
-By default, data logs will be stored in the "IS_logs" directory in the current directory.
+## Expected output
 
-``` bash
-build/IS_logs/LOG_SN30664_20180323_112822_0001.dat
+```
+Created output dir: out/
+Parsing log files: out/
+Created output dir: out/SN-<serial number>
+Read 5000 msgs from <serial number>
+Done parsing log files: <log_directory>
+Output dir: out/SN-<serial number>
 ```
 
-## Compile & Run (Linux/Mac)
+The first line reads `Found output dir: out/` if the directory already exists. The values are illustrative. `Failed to load log files: ...` is printed if the directory cannot be loaded.
 
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/Logger
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-   ``` bash
-   make
-   ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./bin/ISLoggerExample /dev/ttyUSB0
-   ```
-## Compile & Run (Windows MS Visual Studio)
+## Test
 
-1. Open Visual Studio solution file (inertial-sense-sdk\ExampleProjects\Logger\VS_project\ISLoggerExample.sln)
-2. Build (F7)
-3. Run executable
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\Logger\VS_project\Release\ISLoggerExample.exe COM3
-   ```
+No automated test exists yet for this tool.
 
-## Summary
+## SDK files used
 
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us on the <a href="https://github.com/inertialsense/inertial-sense-sdk">inertial-sense-sdk</a> GitHub repository, and we will be happy to help.
+- [InertialSense.h](../../src/InertialSense.h): the umbrella include; the tool uses `cISLogger` through it.
+- [ISLogger.h](../../src/ISLogger.h): `cISLogger::LoadFromDirectory()`, `DeviceLogs()` and `ReadData()`.
+- [data_sets.h](../../src/data_sets.h): `DID_EVENT`, `did_event_t` and the `EVENT_MSG_TYPE_ID_*` constants.
+- [ISComm.h](../../src/ISComm.h): `is_comm_instance_t` and `is_comm_parse_timeout()`, used in the RTCM3 receiver 1 case.

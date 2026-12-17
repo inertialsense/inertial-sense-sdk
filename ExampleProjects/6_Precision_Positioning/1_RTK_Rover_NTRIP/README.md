@@ -1,120 +1,94 @@
-# SDK: NTRIP Rover Example Project
+# RTK Rover over NTRIP
 
-This [ISNtripRoverExample](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/NTRIP_rover) project demonstrates how to implement a TCP NTRIP connection to and receive corrections from an RTK base station.  This example supplies RTK corrections to the <a href="https://inertialsense.com">InertialSense</a> products (uINS and Rugged) using the Inertial Sense SDK.
+Receives RTCM3 corrections from an NTRIP caster and forwards them to an Inertial Sense device, so the device can compute an RTK position. The example prints the device's position, accuracy, fix type and the age of the corrections once per position message.
 
-## Implementation
+## What you learn
 
-### Step 1: Add Includes
+- Subclassing `ISDevice` (`NtripRover`) and overriding `step()` and `onIsbDataHandler()`. The subclass must be owned by a `std::shared_ptr`, because `ISDevice` uses `shared_from_this()`.
+- Binding a serial port by name with `SerialPortFactory::bindPort()` and giving it to the device with `ISDevice::assignPort()`.
+- Opening the device with `ISDevice::connect()`.
+- Stopping any existing broadcasts with `ISDevice::StopBroadcasts()` and requesting data with `ISDevice::GetData()`. The example requests `DID_SYS_PARAMS`, `DID_GPX_STATUS`, `DID_GNSS1_POS` and `DID_GNSS1_RTK_POS_REL`.
+- Forwarding corrections with `NtripCorrectionService`: `addPort()` selects the device's port as the destination, `connect()` takes an `ntrip://` URL, and `step()` receives data from the caster, forwards it, and reconnects with a backoff if the connection drops.
+- Checking the connection with `NtripCorrectionService::isConnected()` and reading the last error text with `getLastResultString()`.
+- Sending the rover's position to the caster with `NtripCorrectionService::updatePosition()`, here every 5 seconds and only when the device has a 3D fix or better.
+- Reading RTCM3 message counts with `NtripCorrectionService::getMessageStats()`.
+- Decoding the fix type from `gnss_pos_t::status & GNSS_STATUS_FIX_MASK` and the age of the corrections from `gnss_rtk_rel_t::differentialAge`.
 
-```C++
-// Change these include paths to the correct paths for your project
-#include "../../src/PortManager.h"
-#include "../../src/DeviceManager.h"
-#include "../../src/ISDevice.h"
-#include "../../src/NtripCorrectionService.h"
+The NTRIP connection is not opened until the device reports a 3D fix, because `NtripRover::step()` waits for one.
+## Builds on
+
+[2_Custom_Device](../../3_Extending/2_Custom_Device), which shows how to derive from `ISDevice`.
+
+## Hardware
+
+1 Inertial Sense device (IMX-5 or similar) on a serial port, with a GNSS antenna that has a clear view of the sky. The example does nothing with corrections until the device has a 3D fix.
+
+An external correction service is required: an NTRIP caster that the computer can reach over the network, a mount point on it that suits your location, and an account if the caster requires one. The example does not provide or simulate a caster.
+
+## Build
+
+From the `ExampleProjects` directory, as part of the full examples build:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
-### Step 2: Extend ISDevice
+The executable is `build/6_Precision_Positioning/1_RTK_Rover_NTRIP/ISNtripRoverExample`.
 
-Extend `ISDevice` to bind to the physical serial port and wire up an `NtripCorrectionService` that forwards received corrections to the device's port. Overriding `onIsbDataHandler()` lets you parse the messages you care about (position, RTK status, etc.) as they arrive.
+Or on its own:
 
-```C++
-class NtripRover : public ISDevice {
-public:
-    NtripCorrectionService ntrip;
-
-    NtripRover(const std::string& serPort, const std::string& ntrip_url) : ISDevice(), ntripUrl(ntrip_url) {
-        // bind to the physical serial port (hardware) and assign to the device
-        assignPort(SerialPortFactory::getInstance().bindPort(serPort, PORT_TYPE__UNKNOWN));
-
-        // tell the NtripCorrectionService to forward the received corrections to this device's port
-        ntrip.addPort(port);
-    }
-    ...
-};
+```bash
+cmake -S 6_Precision_Positioning/1_RTK_Rover_NTRIP -B build
+cmake --build build
 ```
 
-### Step 3: Connect and configure the device
+On Linux, install the libusb development package first (`sudo apt install libusb-1.0-0-dev`) and make sure your user can open serial ports (member of the `dialout` group). See [ExampleProjects/README.md](../../README.md).
 
-```C++
-NtripRover myRover(serialPort, ntripUrl);
+## Run
 
-if (!myRover.connect()) {
-    printf("Unable to connect to the specified port.\r\n");
-    return -2;
-}
-
-myRover.configure();    // Stops existing broadcasts and enables the messages we need (SYS_PARAMS, GPX_STATUS, GNSS1_POS, GNSS1_RTK_POS_REL)
+```
+ISNtripRoverExample <serial_port> <ntrip_url>
+ISNtripRoverExample -h | --help
 ```
 
-### Step 4: Connect to the RTK base (NTRIP caster)
+| Argument | Meaning |
+| --- | --- |
+| `<serial_port>` | Serial port of the device, for example `/dev/ttyACM0` or `COM3` |
+| `<ntrip_url>` | `ntrip://[username:password@]host:port/mountpoint` |
+| `-h`, `--help` | Print the usage text and exit |
 
-The `NtripCorrectionService` handles the HTTP GET / basic-auth handshake and RTCM3 forwarding once a 3D fix is available:
+Both arguments are required. The URL must start with `ntrip://`. Do not wrap the parts in angle brackets; the shell treats them as redirects.
 
-```C++
-// Connection string follows the standard NTRIP URL format:
-// ntrip://<username>:<password>@<host>:<port>/<mountpoint>
-if (!ntrip.isConnected())
-    ntrip.connect(ntripUrl);
-else
-    ntrip.step();   // process and forward received corrections
+```bash
+./ISNtripRoverExample /dev/ttyACM0 ntrip://myuser:mypass@192.168.1.100:7777/MOUNT
 ```
 
-### Step 5: Main loop
+If the port cannot be opened, the example prints `Unable to connect to the specified port.` and exits with a non-zero status. Otherwise it runs until you stop it with Ctrl+C.
 
-```C++
-while (1) {
-    myRover.step();   // drives both the device and, once connected, the NTRIP correction service
-    SLEEP_MS(1);
-}
+## Expected output
+
+Each position message prints one line. The values below are illustrative.
+
+```
+LL 40.123456789 -111.123456789, hacc 0.02m, age 1.0s, fix-RTK         BASE: 1523
 ```
 
-See [ISNtripRoverExampleV3.cpp](ISNtripRoverExampleV3.cpp) for the full, working example, including forwarding the rover's GGA position back to the base every 5 seconds and printing fix status/RTK stats.
+- `LL` is latitude and longitude in degrees, `hacc` the horizontal accuracy in metres, and `age` the time since the last correction message.
+- `fix-` is one of `None`, `3D`, `RTK-Single`, `RTK-Float` or `RTK`.
+- The last field is `BASE: No data` while the device reports missing base data, otherwise `BASE: <n>`, the total count of RTCM3 messages received from the caster.
+- `Waiting for fix...` is printed every 5 seconds while the device has no 3D fix.
+- Once there is a 3D fix, `NTRIP: connected to caster` is printed when the connection comes up. A failing connection prints `NTRIP: <reason>` when the reason changes, and repeats it at most every 10 seconds.
+- `IMX reset detected...` or `GPX reset detected...` is printed if the device uptime goes backwards.
 
-## Compile & Run (Linux/Mac)
+## Test
 
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/NTRIP_rover
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-   ``` bash
-   make
-   ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./bin/ISNtripRoverExample /dev/ttyUSB0 ntrip://user:password@192.168.1.100:7777/mount
-   ```
-   Both arguments are required. Run with `-h` or `--help` to print the usage guide. Do not wrap URL parts in `< >` (the shell treats them as redirects).
-## Compile & Run (Windows MS Visual Studio)
+No automated test exists yet for this example. It needs a device with GNSS reception and an NTRIP caster.
 
-1. Open Visual Studio solution file (inertial-sense-sdk\ExampleProjects\Communications\VS_project\ISCommunicationsExample.sln)
-2. Build (F7)
-3. Run executable
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\ISNtripRoverExample\VS_project\Release\ISNtripRoverExample.exe COM3 ntrip://user:password@192.168.1.100:7777/mount
-   ```
+## SDK files used
 
-## Summary
-
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us on the <a href="https://github.com/inertialsense/inertial-sense-sdk">inertial-sense-sdk</a> GitHub repository, and we will be happy to help.
+- [ISDevice.h](../../../src/ISDevice.h): `ISDevice`, the base class of `NtripRover`.
+- [NtripCorrectionService.h](../../../src/NtripCorrectionService.h): the NTRIP client and the forwarding of corrections.
+- [PortManager.h](../../../src/PortManager.h) and [DeviceManager.h](../../../src/DeviceManager.h): included by the example.
+- [PortFactory.h](../../../src/PortFactory.h): `SerialPortFactory::bindPort()`.
+- [data_sets.h](../../../src/data_sets.h): `gnss_pos_t`, `gnss_rtk_rel_t`, `sys_params_t`, `gpx_status_t` and the `DID_*` constants.

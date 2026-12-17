@@ -1,103 +1,78 @@
-# IS-DataLogger
+# IS-Datalogger
 
-This project is a lightweight, and generally fairly generic serial-data logger that
-uses a minimal implementation of the SDK to configure RMC options to stream DIDs over
-a connected UART interface on the IMX/GPX (generally Ser2), and then writes the raw
-UART data to the SD card, for post-processing. This is similar to collecting PPD logs
-through the EvalTool, but instead collects raw data.
+A stand-alone data logger. An Arduino sketch asks an Inertial Sense IMX or GPX to stream data sets over a UART and writes the raw bytes it receives to an SD card, for processing later. It is similar to recording PPD logs with the EvalTool, but the bytes are stored unparsed. It is written for an Adafruit Feather M0 Adalogger, which has an SD card slot, and is not built by CMake.
 
-This project is intended to be ran on an Adafruit Feather M0 "Adalogger", which has
-an integrated SD Card.  It may run on other Arduio devices that have an SD card
-configured on the default pins.
+## What you learn
 
-Additionally, the Adalogger has an additional GPIO (pin "8") assigned for a second
-(green) LED, in addition to a GPIO (pin "7") used for a SD Card detect pin.
+- Sending a Realtime Message Controller request, `DID_RMC` with an `rmc_t` (bits and options), built into a buffer with `is_comm_data_to_buf()` and written to `Serial1`. Sending zero bits and zero options turns the streaming off.
+- Selecting what to stream with RMC bits, set in `rmc_t::bits` and `rmc_t::options`.
+- Logging without parsing: the sketch uses ISComm only to build the request and stores the received bytes as they arrive.
+- Buffered SD writes, a long-press button, status LEDs and a JSON configuration file on the SD card.
 
-## Hookup
+## Builds on
 
-Connect the IMX/GPX Ser2 (or any available UART line) to the Arduino/Feather's D0 (TX)
-and D1 (RX) pins. Share the ground, and provide power (both the Feather and the IMX are
-3.3v, so that should be easy).
+[ReadIS](../ReadIS), which introduces the ISComm calls on an Arduino. This sketch uses far less of the parser than ReadIS does.
 
-Finally, optionally (but _**strongly recommended**_), attach a push-button of your choice between GND
-and "A0". This button will start/stop logging, but you can also configure logging to
-start automatically.
+## Hardware
 
+- 1 Inertial Sense IMX or GPX, with a UART connected to the board's `Serial1`. Connect the board's TX to the device's RX, the board's RX to the device's TX, and share ground. The sketch opens `Serial1` at 921600 baud, so the device's UART must run at that rate. Check your board's pinout for the `Serial1` pins.
+- An Adafruit Feather M0 Adalogger, or another Arduino with an SD card on the default pins. The sketch uses these pins: push button on `A0` (to ground), second LED on pin 8, SD card-detect on pin 7, SD chip select on pin 4, and the built-in LED as the red LED.
+- A push button between `A0` and ground. The sketch's pin setup uses `INPUT_PULLUP`.
+- A microSD card formatted FAT16 or FAT32.
+- The earlier documentation recommended a Class 10 card of 8 GB or more.
 
-## Building/Compiling
+## Build
 
-This is a standard Arduino INO project, and can be opened directly by the Arduino IDE (> 2.x).
+1. From this directory run `ImportSdkFiles.sh` (Linux, macOS), which copies the SDK files into `~/Arduino/libraries/IS_SDK`. See the [Arduino overview](../README.md) for the file lists. `ImportSdkFiles.bat` for Windows copies a shorter list into `src\ISsdk` in this directory instead, so it does not set up the `IS_SDK` library that the sketch's `#include "ISComm.h"` relies on.
+2. In the Arduino IDE's Library Manager install the `SD` library and the `ArduinoJson` library. The earlier documentation gave the versions `SD` above 1.2.4 and `ArduinoJson` above 7.0.3.
+3. Install the board package for your board (for the Adalogger, Adafruit's SAMD package).
+4. Open `IS-Datalogger.ino`, select the board and port, then build and upload.
 
-**NOTE: Before you do anything else, please be sure to run the `ImportSdkFiles.bat`_(Windows)_ or `ImportSdkFiles.sh`_(Mac/Linux)_ from this directory.
-This will copy the necessary header/source files from the parent SDK directory into this directory, so the Arduino IDE
-can properly load this as a sketch.**
+## Run
 
-This project requires on a pair of standard Arduino Libraries, which are both available from
-the Arduino IDE's "Library Manager".
+There are no command-line arguments. Insert the card, power the board and wait a few seconds. The sketch reads `_logger.cfg` from the card root; if the file is missing it writes one with the default values below.
 
- - SD >v1.2.4 (Arduino/SparkFun)
- - ArduinoJson >v7.0.3 (Benoit Blanchon)
+### Configuration
 
-After import the project and configuring the libraries, be sure to configure the Board
-in the IDE.  If you are using the Adafruit Adalogger, you will need to install the Adafruit
-boards package.  You can find these instructions on the Adafruit website; this process is
-very well documented there.
+`_logger.cfg` is a JSON file. The default file written by the sketch is:
 
-After the board package is installed, and configured, connect the board to the PC using
-the USB connection, and then "Build and Upload" to the device.
-
-## Preparing the SD Card
-
-At this point, you should find a microSD card, ideally Class 10, and minimum 8GB. 32GB or
-64GB sizes are recommended.  The SD card needs to be formatted for FAT16, FAT32.
-
-After formatting, you can create a configuration file (below) to customize the behavior, but
-it is not required. You can insert the SD card now, if you want to use the default settings.
-
-## Configuration
-
-IS-DataLogger will read a Json file '_logger.cfg' from the root directory of the SD card.
-This simple file defines parameters regarding RMC bit (DIDs to stream) and RMC options
-(flags about how to stream those DIDs), as well as maximum file-size, etc.
-
-_logger.cfg:
 ```json
-{
-  rmc_bits: '0xc000009001353cf2',
-  rmc_options: '0x0',
-  max_file_size: 4096000,
-  log_on_startup: true,
-}
+{"rmc_bits":"0xc000009001353ce2","rmc_options":"0x0","max_file_size":512000,"log_on_startup":true}
 ```
-`rmc_bits` - defines which DIDs to stream to the logger.
-The value here (the default) will stream the same DIDs as the "PPD + Raw IMU" preset found
-in the EvalTool.
 
-`rmc_options` - defines which flags/options to apply to the request, these can be found
-in the data_sets.h, `RMC_OPTION_*` #defines.
+| Key | Meaning |
+| --- | --- |
+| `rmc_bits` | Which data sets to stream, as a hexadecimal string or a number. The sketch's default is `0xc000009001353ce2` |
+| `rmc_options` | RMC option flags (`RMC_OPTION_*` in [data_sets.h](../../../../src/data_sets.h)), as a hexadecimal string or a number |
+| `max_file_size` | Size in bytes after which a new log file is started |
+| `log_on_startup` | `true` to start logging at power-up |
 
-`max_file_size` - defines the maximum size of each log file.  Anytime a log file is exceeds
-this size, a new log file will be created with an incremented file name.
+If a key is missing from an existing file, the sketch's code falls back to `max_file_size` 4096000 and `log_on_startup` false.
 
-`log_on_startup` - determines whether logging will start automatically after power-on.
-If `true` logging is started automatically.  If `false` logging must be manually started
-by pressing the push-button for 1.5 seconds, or longer (this "long press" is by design,
-to prevent accidental start/stop).
+### Operation
 
+- The green LED mirrors the SD card-detect pin and goes off briefly during writes.
+- While idle (not logging) the red LED blinks on for about 50 ms once per second.
+- Hold the button for longer than 1.2 seconds and release to start or stop logging. When logging starts the sketch increments the log number stored in `_last.mta`, sends the RMC request and opens a new file. When it stops it closes the file and sends the RMC request with zero bits.
+- While logging, the red LED is on and flickers off as data arrives. The RMC request is sent again every 60 seconds.
+- Data received while not logging is discarded.
+- Stop logging before removing power or the card; the earlier documentation warns that turning the device off while logging risks data loss and card corruption.
 
-## Operation
+Log files are written to `log_NNNN/NNNNNNNN.raw` on the card, with a new file number each time `max_file_size` is exceeded.
 
-Operation is pretty simple, as there is a minimal user-interface (LEDs and 1 button).
+To see debug messages on the USB serial port, define `DEBUG_LOGGING` at the top of the sketch. The logger then waits for the USB serial port to open before it starts, so do not enable it for stand-alone use.
 
-### Checklist
+## Expected output
 
-- microSD card (Class 10), formatted for FAT16 or FAT32.
-- Insert microSD card into the SD card slot.
-- Provide Power to the Logger (Adalogger).  It may take 2-3 seconds before the logger initializes completely.
-- If the SD card is dectect correctly, the GREEN LED will illuminate.  If the green LED does not light up, please remove and re-insert the SD card).
-- Once initialized, if IDLE (not logging) the RED LED will blink briefly, once per second.
-- Press and Hold the push-button for 2 seconds, then release.
-- The RED LED should begin flickering (the LED indicates received data and will "flicker" as data is received). NOTE that the default (no traffic) state of the LED is SOLID, and blinks off as data is received. The more data received, the more the LED will appear to dim.
-- When you wish the finish logging, it is recommended that you "Press and Hold" the push-button for 2 seconds, and then release, to disable streaming, and stop logging. Once the logs are properly closed, the red LED will return to its IDLE (blinking) state.
+The sketch prints nothing by default. Its output is the `.raw` files on the card, which contain the bytes the device sent, in the ISB protocol (and anything else sent on that UART).
 
-IMPORTANT NOTE: Turning the device off without first stopping the logger risks data loss and (though rare) SD card corruption. Sometimes you can't avoid a power-off, and its generally OK, but we strongly encourage stopping the logger before you power off or remove the SD Card.
+## Test
+
+No automated test exists yet for this sketch. It needs a board and an SD card. See the [Arduino overview](../README.md) for a compile problem with the import script.
+
+## SDK files used
+
+- [ISComm.h](../../../../src/ISComm.h) and [ISComm.c](../../../../src/ISComm.c): `is_comm_data_to_buf()`.
+- [data_sets.h](../../../../src/data_sets.h) and [data_sets.c](../../../../src/data_sets.c): `DID_RMC`, `rmc_t`.
+- [ISConstants.h](../../../../src/ISConstants.h) and [rtk_defines.h](../../../../src/rtk_defines.h): definitions used by the headers above.
+- [base_port.h](../../../../src/core/base_port.h), [base_port.c](../../../../src/core/base_port.c), [msg_logger.h](../../../../src/core/msg_logger.h) and [types.h](../../../../src/core/types.h): copied by the `.sh` import script.

@@ -1,246 +1,86 @@
-# SDK: Binary Communications Example Project
+# ISComm (C++)
 
-## Introduction
-This [ISCommExample](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/ISComm) project demonstrates binary communications with the <a href="https://inertialsense.com">InertialSense</a> products (IMX and GPX) using the Inertial Sense SDK.
+Talks to an Inertial Sense device over a serial port using the Inertial Sense binary (ISB) protocol, through the SDK's C++ port classes. It stops any streaming the device was doing, asks for the `DID_INS_1` data set, and prints the INS, GNSS position and IMU messages it receives.
 
+## What you learn
 
-## Purpose and Design
-The ISComm module, also known as the Inertial Sense simple communications interface, defines the packet structures, protocol type enumeration, and the stateful is_comm_instance_t parser used by all IS SDK layers.  The parser supports simultaneous detection of ISB, NMEA, u-blox, RTCM3, SPARTN, Sony, and Septentrio protocols from a single byte stream.
+- Creating and opening a serial port by name: `SerialPortFactory::getInstance()`, `setBaudRate()` and `bindPort()`, then `portIsValid()`, `portIsOpened()` and `portOpen()`. `bindPort()` only allocates the port; it does not open it.
+- Stopping everything the device is streaming with `is_comm_stop_broadcasts_all_ports()`.
+- Writing a field of a device data set with `is_comm_set_data()`. The example writes `insRotation` inside `DID_FLASH_CONFIG`.
+- Receiving data: registering a callback with `is_comm_register_port_isb_handler()`, requesting a data set with `is_comm_get_data()`, and calling `is_comm_port_parse_messages()` in a loop. The callback (`isbDataHandler()`) gets a `p_data_t` and switches on `data->hdr.id` to handle `DID_INS_1`, `DID_INS_2`, `DID_GNSS1_POS` and `DID_IMU`.
+- Converting the `DID_INS_2` quaternion to Euler angles with `quat2euler()`.
 
-The simple comm interface does not require any of the com manager APIs and is designed for simple or lightweight scenarios, tiny embedded platforms, etc.  It provides an API of `is_comm_` methods, some of which are demonstrated here.  
+The source is organised as numbered steps (`STEP 1` to `STEP 9` in the comments), in the order an application would do them.
 
-Our example binds to a serial port connected to an Inertial Sense device and then shows the use of ISComm in communicating with it.  We provide a callback function to pass to ISComm as a data handler, open communcations, and finally process and display what is received for the user to observe.  All information is displayed to standard output by default in this application.
+## Builds on
 
-See this dependency (dashed) and process (solid) diagram for an overview:
-```mermaid
-graph TD
-   A[[main]] --> F[[parse message loop]]
-   A -.-> C(ISComm API)
-   A -.-> B(SerialPortFactory)   
-   B-.-> E(PortFactory)
-   C -.-> D(is_comm_instance_t)   
-   F <--> C
-   %%comment
+Nothing. It is the first example.
+
+## Hardware
+
+1 Inertial Sense device (IMX-5 or similar) connected to a serial port or USB serial port. No external service.
+
+## Build
+
+From the `ExampleProjects` directory, as part of the full examples build:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
+The executable is `build/1_Protocols/1_ISComm/ISCommExample`.
 
-## Documentation and Project Navigation
-In the [Implementation](#implementation) section of this README, you will find a series of sub-sections called Steps, which you may follow in order.  These Steps accomplish two purposes:  one is to provide a guided tour of the project files by reference and sample, and the second is to outline a process for how a user might go about creating their own application using ISComm for their purposes.  This is done by explaining what has been created for you already by way of demonstration, and why each piece is critical or optional. Thus, as you proceed through the Step sub-sections you will find that you are not being instructed to generate any new code, as it is a fully functional example already, but rather being introduced to how something similar could be created.
+Or on its own:
 
-Each Step is part of a project-level process, will reference one or more of the code files, and describe actions the user can take in the application creation.  Each code file in the local project folder will contain one or more commented sections each associated with a README Step section, and the Step sections in a given file may start at any Step number depending on when in the project-level process that file's contents come into play.
-
-Here is a visual representation of the STEP concept to help navigate:
-```mermaid
-flowchart LR
-    A[Implementation Section <br> Step 1 <br> Step 2 <br> Step 3 <br> ... ] --> B[Code File X <br> ... <br> /** STEP 2 <br> ... <br> /** STEP 3 <br> ... ]
-    A --> C[Code File Y <br> ... <br> /** STEP 3 <br> ...]
-    A --> D[Code File Z <br> .. <br> /** STEP 1 <br>  ...]
+```bash
+cmake -S 1_Protocols/1_ISComm -B build
+cmake --build build
 ```
 
-The parts of the code associated with a given README Step are tagged like this:
-```C++
-/** STEP 6: 
+On Linux install the libusb development package first (`sudo apt install libusb-1.0-0-dev`), and add your user to the `dialout` group to open serial ports (`sudo usermod -a -G dialout $USER`, then log out and in).
+
+The `CMakeLists.txt` compiles the SDK's `serialPort.c` into the example directly, in addition to linking the SDK library. `setup_debug.sh` in this directory wipes and recreates a `build` directory here and configures it with `-DCMAKE_BUILD_TYPE=Debug`.
+
+## Run
+
+```
+ISCommExample <port>
 ```
 
-Doxygen style comments are ubiquitous throughout the example project files.  You may build the Doxygen HTML documentation by creating a Doxyfile and following standard Doxygen build instructions if that suits you, but all information is contained in this document plus the files listed above.  
+| Argument | Meaning |
+| --- | --- |
+| `<port>` | The serial port of the device, for example `/dev/ttyACM0` or `COM5`. Required. |
 
-```C
-/** 
- * @note These double-asterisk comments are Doxygen style, included in documentation 
- * generated by that tool if run, and found throughout the code in this
- * example to guide users through the process of creating and using custom ports
- */
+The baud rate is fixed in the source at 921600. Without the argument the program prints a usage line and exits with -1. It exits with -2 if the port cannot be allocated and -3 if it cannot be opened.
+
+```bash
+./ISCommExample /dev/ttyACM0
 ```
 
-The following implementation instructions identify some examples of similar code to that found under corresponding "STEP X" markings in the source files.  Please refer to the source file code directly and **treat the incomplete snippets of code in this README as orientation only**.
+The program does not exit by itself. The loop runs while the port is open, so stop it with Ctrl+C.
 
+The example changes the device configuration: before it requests data it writes an INS output rotation of 90 degrees roll (`insRotation`) to `DID_FLASH_CONFIG`. Nothing in the example sets it back. The `#if 1` block around that call can be removed if you do not want this.
 
-## Files
+## Expected output
 
-#### Project Files
+The example requests only `DID_INS_1`, with a period multiple of 100, so after start-up it prints one line per received `DID_INS_1` message. The format string in `handleIns1Message()` is:
 
-* [ISCommExample.cpp](./ISCommExample.cpp)
-
-Files in this folder.
-
-#### SDK Files
-
-* [data_sets.c](../../src/data_sets.c)
-* [data_sets.h](../../src/data_sets.h)
-* [ISComm.c](../../src/ISComm.c)
-* [ISComm.h](../../src/ISComm.h)
-* [ISPose.h](../../src/ISPose.h)
-* [ISUtilities.h](../../src/ISUtilities.h)
-* [PortFactory.h](../../src/PortFactory.h)
-
-Paths relative to this folder.
-
-## Implementation
-
-### Step 1: Add Includes
-We create only one new code file for this example project.  We are demonstrating the ISComm module, and also use the Port Factory to bind a serial port to use for communication to the Inertial Sense device.  A couple of other modules/utilities included as needed for this example.
-
-```C++
-#include "ISComm.h"
-#include "ISPose.h"
-#include "ISUtilities.h"
-#include "PortFactory.h"
+```
+INS TimeOfWeek: 1080.433s, LLA: 40.0000000,-111.0000000,1400.00, Euler:  -0.4,  0.1, 12.3
 ```
 
-### Step 2: Application main, initialize and open serial port
-The entry point for the application confirms a single command-line argument specifying the port to be used, which we then set up.  This is done using the `SerialPortFactory` extension of the `PortFactory` class.  For our application, the only setting needed is the baud rate.
-```C++
-SerialPortFactory& spf = SerialPortFactory::getInstance();
-spf.setBaudRate(921600);
-port_handle_t port = spf.bindPort(argv[1]);
-```
-The `port_handle_t` will be passed to the ISComm module as the port it will use to send and receive messages.
+The values above are illustrative; a real run prints the device's own time of week, position and attitude, with the attitude converted from radians to degrees. The `DID_INS_2` (`INS TimeOfWeek:`, same layout), `DID_GNSS1_POS` (`GPS TimeOfWeek: ...ms, LLA: ...`) and `DID_IMU` (`IMU Time: ...s, PQR: ..., ACC: ...`) handlers print only if you also request those data sets, for example by adding another `is_comm_get_data()` call.
 
-### Step 3: Stop any message broadcasting
-This command writes a broadcast stop message to all ports:
-```c++
-is_comm_stop_broadcasts_all_ports(port);
-```
+## Test
 
-### Step 4: Set data configuration (optional)
-This would be an optional step that encodes and writes a `SET_DATA` packet to alter the way the device data is presented; we include it here in our example.  Note that the values displayed on execution will look different depending upon your usage of this.
-```C++
-#if 1
-	// Set INS output Euler rotation in radians to 90 degrees roll for mounting
-	float rotation[3] = { 90.0f*C_DEG2RAD_F, 0.0f, 0.0f };
-	is_comm_set_data(port, DID_FLASH_CONFIG, sizeof(float) * 3, offsetof(nvm_flash_cfg_t, insRotation), rotation);
-#endif
-```
+No automated test exists yet for this example.
 
-### Step 5: Register callback for data handling
-We send the name of the function we create (detailed in Step 8) in our application that handles ISB data in the way we want:
-```C++
-// Any ISB protocol messages will call into this handler
-is_comm_register_port_isb_handler(port, isbDataHandler);
-```
+## SDK files used
 
-### Step 6: Enable message broadcasting
-Writes a `GET_DATA` request packet with DID type, period, etc.  This example can demonstrate data of four different types:  `DID_INS_1`, `DID_INS_2`, `DID_GNSS1_POS`, `DID_IMU`.
-```C++
-//Request INS1_1 message at 100x startupNavDtd (this should be about 100 x 7ms = 700ms)
-is_comm_get_data(port, DID_INS_1, 0, 0, 100);
-```
-
-### Step 7: Save persistent messages (optional)
-This would be an optional step that encodes and writes a `SET_DATA` packet to cause the device to "Save current persistent messages".  *Note that this is removed by default as it causes a write to the device's flash.*
-```c++
-#if 0
-	system_command_t cfg;
-    cfg.command = SYS_CMD_SAVE_PERSISTENT_MESSAGES;
-    cfg.invCommand = ~cfg.command;
-	is_comm_set_data(port, DID_SYS_CMD, 0, 0, &cfg);
-#endif
-```
-
-### Step 8: Process received messages
-As long as the port remains open, this loop will ask ISComm to parse the messages received on the port:
-```C++
-while (portIsOpened(port)) {
-	is_comm_port_parse_messages(port);
-	SLEEP_MS(1);
-}
-```
-The data handling callback we provide, detailed in the next step, allows us to specify what we do with those messages in our application.
-
-### Step 9: Handle received data 
-We create a callback handler from the ISComm parser, called for each InertialSense binary message that is successfully parsed.  ISComm gives it various arguments:  a context pointer that can be associated with the port/ISCOMM instance, a pointer to the packet/message structure of the parsed message, and the port the packet/message was received by.
-
-```C++
-int isbDataHandler(void* ctx, p_data_t* data, port_handle_t port) {
-	switch (data->hdr.id)
-	{
-	case DID_INS_1:
-		handleIns1Message((ins_1_t*)data->ptr);
-		break;
-
-	case DID_INS_2:
-		handleIns2Message((ins_2_t*)data->ptr);
-		break;
-	//etc...
-```
-
-This handler calls a custom function for each of the four demonstrated message types, which are also defined in our ISCommExample.cpp file.  By default, all these functions do is nicely display the received values from the device.
-
-## Compile & Run (Linux/Mac)
-
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/ISComm
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-   ``` bash
-   make
-   ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./ISCommExample /dev/ttyACM0
-   ```
-7. You should observe data from the device, something like these examples.  Note that values change if you alter the data configuration.
-	
-	DID_INS_1 type:
-	```
-	INS TimeOfWeek: 11.793s, LLA: 0.0000000,0.0000000, 0.00, Euler:  -0.5,  0.6,115.3	
-	INS TimeOfWeek: 13.193s, LLA: 0.0000000,0.0000000, 0.00, Euler:  -0.5,  0.6,115.3
-	...
-	```
-
-	DID_INS_2 type:
-	```
-	INS TimeOfWeek: 223.873s, LLA: 0.0000000,0.0000000, 0.00, Euler:  89.5,  0.7,115.3
-	INS TimeOfWeek: 224.573s, LLA: 0.0000000,0.0000000, 0.00, Euler:  89.5,  0.6,115.3
-	...
-	```
-
-	DID_GNSS1_POS type:
-	```
-	GPS TimeOfWeek: 364900ms, LLA: 0.0000000,0.0000000, 0.00
-	GPS TimeOfWeek: 384900ms, LLA: 0.0000000,0.0000000, 0.00
-	...
-	```
-
-	DID_IMU type:
-	```
-	IMU Time: 112.972s, PQR:  -0.0, -0.0, -0.0, ACC:   0.1,  0.1, -9.8,
-	IMU Time: 114.372s, PQR:  -0.0, -0.0, -0.0, ACC:   0.1,  0.1, -9.8,
-	...
-	```
-	Exit the application with Ctrl+C.
-
-
-## Compile & Run (Windows MS Visual Studio)
-
-1. Open Visual Studio solution file (inertial-sense-sdk\ExampleProjects\Communications\VS_project\ISCommExample.sln)
-2. Build (F7)
-3. Run executable
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\Communications\VS_project\Release\ISCommExample.exe COM3
-   ```
-
-## Support
-
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us via <a href="support@inertialsense.com">email</a>, and we will be happy to help.
+- [ISComm.h](../../../src/ISComm.h): the `is_comm_*` functions and the `p_data_t` structure.
+- [PortFactory.h](../../../src/PortFactory.h): `SerialPortFactory` and its `bindPort()` and `setBaudRate()`.
+- [core/base_port.h](../../../src/core/base_port.h): the `port*()` functions such as `portOpen()` and `portIsOpened()`.
+- [data_sets.h](../../../src/data_sets.h): the data IDs and structures (`DID_INS_1`, `ins_1_t`, `nvm_flash_cfg_t`).
+- [ISPose.h](../../../src/ISPose.h): `quat2euler()`.
+- [ISUtilities.h](../../../src/ISUtilities.h): `SLEEP_MS()`, used in the receive loop.
