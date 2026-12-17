@@ -23,6 +23,7 @@ extern "C" {
 #define CBOR_CONFIG_GNSS__TIMESYNC                   2        //!< timeSync: map
 #define CBOR_CONFIG_GNSS__TIMESYNC_PERIODMS          0        //!< periodMs: uint32, default 1000
 #define CBOR_CONFIG_GNSS__TIMESYNC_USERDELAYS        1        //!< userDelayS: float32, default 0
+#define CBOR_CONFIG_GNSS__TIMESYNC_PPSOUTPUTENABLED  2        //!< ppsOutputEnabled: bool, default true
 #define CBOR_CONFIG_GNSS__EXTERNALAIDING             3        //!< externalAiding: map
 #define CBOR_CONFIG_GNSS__EXTERNALAIDING_FIXEDLATENCY 0        //!< fixedLatency: bool, default false
 #define CBOR_CONFIG_GNSS__RECEIVERS                  4        //!< Receivers: map
@@ -105,7 +106,7 @@ extern "C" {
 #define CBOR_CONFIG_GNSS__RTK_BASEOUTPUT_GNSS2_RTCM3_USB 3        //!< usb: bool, default false
 /** @} */
 
-#define CBOR_CONFIG_GNSS_NAME_COUNT                  85       //!< entries in g_cborNames_CONFIG_GNSS
+#define CBOR_CONFIG_GNSS_NAME_COUNT                  86       //!< entries in g_cborNames_CONFIG_GNSS
 
 /** CONFIG_GNSS field names, in registry order */
 extern const cbor_registry_name_t g_cborNames_CONFIG_GNSS[CBOR_CONFIG_GNSS_NAME_COUNT];
@@ -118,6 +119,7 @@ typedef struct
 {
     uint32_t        periodMs;               //!< key 0: uint32, default 1000
     float           userDelayS;             //!< key 1: float32, default 0
+    uint8_t         ppsOutputEnabled;       //!< key 2: bool, default true
 } cbor_config_gnss_timesync_t;
 
 /** CONFIG_GNSS.externalAiding: one member per key, in registry types */
@@ -159,7 +161,7 @@ extern const cbor_schema_t g_cborSchema_CONFIG_GNSS;
 extern const cbor_config_gnss_t g_cborDefaults_CONFIG_GNSS;
 
 /** One per leaf key, depth first in key order: 1 if the registry records a fixed default, 0 if the firmware sets it */
-extern const uint8_t g_cborDefaultFixed_CONFIG_GNSS[69];
+extern const uint8_t g_cborDefaultFixed_CONFIG_GNSS[70];
 
 /** Schema of the CONFIG_GNSS keys the IMX family stores and accepts, over cbor_config_gnss_t */
 extern const cbor_schema_t g_cborSchema_CONFIG_GNSS_imx;
