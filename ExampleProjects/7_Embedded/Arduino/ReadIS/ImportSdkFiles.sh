@@ -10,4 +10,4 @@ mkdir -p src/ISsdk/core
 
 cp ../../../../src/{data_sets.c,data_sets.h,ISComm.h,ISComm.c,ISConstants.h,rtk_defines.h} src/ISsdk/.
 cp ../../../../hw-libs/printf/{printf.c,printf.h} src/hw-libs/printf/.
-cp ../../../../src/core/types.h src/ISsdk/core/.
+cp ../../../../src/core/{types.h,base_port.h,msg_logger.h} src/ISsdk/core/.

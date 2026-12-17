@@ -78,6 +78,9 @@ jobs:
       - name: Test SDK Examples
         run: python3 build_manager.py SDK_Examples ../ExampleProjects ctest --no-build --test
 
+      - name: Compile Arduino examples
+        run: python3 ../ExampleProjects/tests/compile_arduino_examples.py
+
   ba_windows:
     name: "General Software Windows"
     runs-on: [self-hosted, windows, x64]

@@ -37,6 +37,7 @@ doxygen/
 
 # Ignore directories at the root
 /ExampleProjects/7_Embedded/Arduino/ReadIS/src
+ExampleProjects/7_Embedded/Arduino/*/.pio
 /tools/log_regcmp/Log
 /python/venv
 /python/logInspector/.eggs
