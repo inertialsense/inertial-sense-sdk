@@ -25,7 +25,6 @@ endif()
 # Add all the other sub projects
 add_subdirectory(1_Protocols/1_ISComm)
 add_subdirectory(1_Protocols/2_Ascii)
-add_subdirectory(1_Protocols/3_NMEA_Checksum)
 add_subdirectory(2_Devices/1_Minimal_ISDevice)
 add_subdirectory(2_Devices/2_Simple_Discovery)
 add_subdirectory(3_Extending/1_Custom_Port)

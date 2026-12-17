@@ -8,7 +8,6 @@ Examples of using the Inertial Sense SDK with <a href="https://inertialsense.com
 | --- | --- | --- |
 | [1_Protocols/1_ISComm](1_Protocols/1_ISComm) | The same ISB protocol in C++ with the SDK's ports | 1 |
 | [1_Protocols/2_Ascii](1_Protocols/2_Ascii) | NMEA (ASCII) communications over a serial port | 1 |
-| [1_Protocols/3_NMEA_Checksum](1_Protocols/3_NMEA_Checksum) | NMEA checksum verification on recorded data | None |
 | [2_Devices/1_Minimal_ISDevice](2_Devices/1_Minimal_ISDevice) | Bind one port to one `ISDevice` and stream data | 1 (IMX-5) |
 | [2_Devices/2_Simple_Discovery](2_Devices/2_Simple_Discovery) | Find ports and devices with `PortManager` and `DeviceManager` | 1 (IMX) |
 | [3_Extending/1_Custom_Port](3_Extending/1_Custom_Port) | A custom port and `PortFactory` (a loopback virtual port) | None |
