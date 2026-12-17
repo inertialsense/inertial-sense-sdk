@@ -1,173 +1,79 @@
-# SDK: ASCII Communications Example Project
+# Ascii
 
-This [ISAsciiExample](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/Ascii) project demonstrates NMEA communications with the <a href="https://inertialsense.com">InertialSense</a> products (uINS, uAHRS, and uIMU) using the Inertial Sense SDK.  See the [ASCII protocol](../protocol_ascii) section for details on the ASCII packet structures. 
+Talks to an Inertial Sense device with the ASCII (NMEA-style) protocol over a raw serial port. It stops the device's broadcasts, enables the `PINS1` ASCII message, and prints each ASCII sentence it receives. No binary ISB parsing and no device object is involved: the example sends and reads text sentences only.
 
-## Files
+## What you learn
 
-#### Project Files
+- Opening a serial port directly with `serialPortPlatformInit()` and `serialPortOpen()`, with no port factory.
+- Sending an ASCII command with `portWriteAscii()`. It adds the leading `$`, the checksum and the trailing `\r\n`, so the example passes only the sentence body, for example `"STPB"`.
+- The commands used: `STPB` (stop all broadcasts) and `ASCE` (enable ASCII broadcasts). The `ASCE` fields are an options value followed by pairs of message ID and period; the source comments list the message IDs (`PIMU`, `PINS1`, `PGPSP`, `GNGGA` and others). `PERS` (save persistent messages) is in the source inside an `#if 0` block.
+- Reading validated sentences with `serialPortReadAscii()`, which returns a sentence that starts with `$`, ends with CR LF and has a correct checksum, and ignores sentences that fail the checksum.
 
-* [ISAsciiExample.c](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/Ascii/ISAsciiExample.c)
+## Builds on
 
-#### SDK Files
+[2_ISComm](../2_ISComm), which uses the binary protocol on the same kind of serial port. This example does the equivalent over the ASCII protocol.
 
-* [data_sets.c](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/data_sets.c)
-* [data_sets.h](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/data_sets.h)
-* [ISComm.c](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/ISComm.c)
-* [ISComm.h](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/ISComm.h)
-* [ISConstants.h](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/ISConstants.h)
-* [serialPort.c](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/serialPort.c)
-* [serialPort.h](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/serialPort.h)
-* [serialPortPlatform.c](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/serialPortPlatform.c)
-* [serialPortPlatform.h](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src/serialPortPlatform.h)
+## Hardware
 
-## Implementation
+1 Inertial Sense device (IMX-5 or similar) connected to a serial port or USB serial port. No external service.
 
-### Step 1: Add Includes
+## Build
 
-```C++
-// Change these include paths to the correct paths for your project
-#include "../../src/ISComm.h"
-#include "../../src/serialPortPlatform.h"
+From the `ExampleProjects` directory, as part of the full examples build:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
-### Step 2: Initialize and open serial port
+The executable is `build/1_Protocols/3_Ascii/ISAsciiExample`.
 
-```C++
-	serial_port_t serialPort;
+Or on its own:
 
-	// Initialize the serial port (Windows, MAC or Linux) - if using an embedded system like Arduino,
-	//  you will need to handle the serial port creation, open and reads yourself. In this
-	//  case, you do not need to include serialPort.h/.c and serialPortPlatform.h/.c in your project.
-	serialPortPlatformInit(&serialPort);
-
-	// Open serial, last parameter is a 1 which means a blocking read, you can set as 0 for non-blocking
-	// you can change the baudrate to a supported baud rate (IS_BAUDRATE_*), make sure to reboot the uINS
-	//  if you are changing baud rates, you only need to do this when you are changing baud rates.
-	if (!serialPortOpen(&serialPort, argv[1], IS_BAUDRATE_921600, 1))
-	{
-		printf("Failed to open serial port on com port %s\r\n", argv[1]);
-		return -2;
-	}
+```bash
+cmake -S 1_Protocols/3_Ascii -B build
+cmake --build build
 ```
 
-### Step 3: Enable message broadcasting
+On Linux install the libusb development package first (`sudo apt install libusb-1.0-0-dev`), and add your user to the `dialout` group to open serial ports (`sudo usermod -a -G dialout $USER`, then log out and in).
 
-```C++
-	// stop all broadcasts on the device, we don't want binary message coming through while we are doing ASCII
-	if (!portWriteAscii(&serialPort, "STPB", 4))
-	{
-		printf("Failed to encode stop broadcasts message\r\n");
-		return -3;
-	}
+## Run
 
-	// ASCII protocol is based on NMEA protocol https://en.wikipedia.org/wiki/NMEA_0183
-	// turn on the INS message at a period of 100 milliseconds (10 hz)
-	// portWriteAscii takes care of the leading $ character, checksum and ending \r\n newline
-	// ASCE message enables ASCII broadcasts
-	// ASCE fields: 1:options, ID0, Period0, ID1, Period1, ........ ID19, Period19
-	// IDs:
-	// NMEA_MSG_ID_PIMU      = 0,
-    // NMEA_MSG_ID_PPIMU     = 1,
-    // NMEA_MSG_ID_PRIMU     = 2,
-    // NMEA_MSG_ID_PINS1     = 3,
-    // NMEA_MSG_ID_PINS2     = 4,
-    // NMEA_MSG_ID_PGPSP     = 5,
-    // NMEA_MSG_ID_GNGGA     = 6,
-    // NMEA_MSG_ID_GNGLL     = 7,
-    // NMEA_MSG_ID_GNGSA     = 8,
-    // NMEA_MSG_ID_GNRMC     = 9,
-    // NMEA_MSG_ID_GNZDA     = 10,
-    // NMEA_MSG_ID_PASHR     = 11, 
-    // NMEA_MSG_ID_PSTRB     = 12,
-    // NMEA_MSG_ID_INFO      = 13,
-    // NMEA_MSG_ID_GNGSV     = 14,
-    // NMEA_MSG_ID_GNVTG     = 15,
-    // NMEA_MSG_ID_INTEL     = 16,
-
-	// options can be 0 for current serial port, 1 for serial 0, 2 for serial 1 or 3 for both serial ports
-	// Instead of a 0 for a message, it can be left blank (,,) to not modify the period for that message
-	// please see the user manual for additional updates and notes
-
-    // Get PINS1 @ 5Hz on the connected serial port, leave all other broadcasts the same, and save persistent messages.
-	const char* asciiMessage = "ASCE,0,3,1";
-
-    // Get PINS1 @ 1Hz and PGPSP @ 1Hz on the connected serial port, leave all other broadcasts the same
-	// const char* asciiMessage = "ASCE,0,5,5";
-
-	// Get PIMU @ 50Hz, GGA @ 5Hz, serial0 and serial1 ports, set all other periods to 0
-    //  const char* asciiMessage = "ASCE,3,6,1";
-
-	// Stop all messages / broadcasts
-	// const char* asciiMessage = "STPB";
-																				
-	if (!portWriteAscii(&serialPort, asciiMessage, (int)strnlen(asciiMessage, 128)))
-	{
-		printf("Failed to encode ASCII get INS message\r\n");
-		return -4;
-	}
+```
+ISAsciiExample <port>
 ```
 
+| Argument | Meaning |
+| --- | --- |
+| `<port>` | The serial port of the device, for example `/dev/ttyACM0` or `COM5`. Required. |
 
-### Step 4: Handle recieved data 
+The baud rate is fixed in the source at `IS_BAUDRATE_921600`. Without the argument the program prints a usage line and exits with -1. It exits with -2 if the port cannot be opened, -3 if the `STPB` write fails and -4 if the `ASCE` write fails.
 
-```C++
-	// STEP 4: Handle received data
-	unsigned char* asciiData;
-	unsigned char asciiLine[512];
-
-	// you can set running to false with some other piece of code to break out of the loop and end the program
-	while (running)
-	{
-		if (serialPortReadAscii(&serialPort, asciiLine, sizeof(asciiLine), &asciiData) > 0)
-		{
-			printf("%s\n", asciiData);
-		}
-	}
+```bash
+./ISAsciiExample /dev/ttyACM0
 ```
 
-## Compile & Run (Linux/Mac)
+The program does not exit by itself: the read loop runs while a variable that nothing clears is set, so stop it with Ctrl+C.
 
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/Ascii
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-    ``` bash
-    make
-    ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./bin/ISAsciiExample /dev/ttyUSB0
-   ```
-## Compile & Run (Windows MS Visual Studio)
+The command to enable is the string `asciiMessage` in `main()`. It is `ASCE,0,3,1`: options 0 (the port the command arrives on), message ID 3 (`PINS1`) with a period of 1. The source holds two other `ASCE` strings as comments (`PINS1` and `PGPSP`, and `PIMU` with `GNGGA`) that you can swap in.
 
-1. Open Visual Studio solution file (inertial-sense-sdk\ExampleProjects\Ascii\VS_project\ISAsciiExample.sln)
-2. Build (F7)
-3. Run executable
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\Ascii\VS_project\Release\ISAsciiExample.exe COM3
-   ```
+## Expected output
 
-## Summary
+Each received sentence is printed on its own line as received. With the default `ASCE` command the lines are `PINS1` sentences, which have the form:
 
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us on the <a href="https://github.com/inertialsense/inertial-sense-sdk">inertial-sense-sdk</a> GitHub repository, and we will be happy to help.
+```
+$PINS1,<fields>*<checksum>
+```
+
+The field list and units of each sentence are in the Inertial Sense user manual; the example does not decode them.
+## Test
+
+No automated test exists yet for this example.
+
+## SDK files used
+
+- [serialPortPlatform.h](../../../src/serialPortPlatform.h): `serialPortPlatformInit()`.
+- [serialPort.h](../../../src/serialPort.h): `serialPortOpen()` and `serialPortReadAscii()`.
+- [core/base_port.h](../../../src/core/base_port.h): `portWriteAscii()`.
+- [ISComm.h](../../../src/ISComm.h): `IS_BAUDRATE_921600`.
+- [protocol_nmea.h](../../../src/protocol_nmea.h): the NMEA message encoders and the `$STPB` and `$PERS` command definitions the commands correspond to.

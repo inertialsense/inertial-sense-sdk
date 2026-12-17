@@ -1,136 +1,84 @@
-# SDK: Simple Data Logging Example
+# Log Write (ISLoggerWrite)
 
-This [ISLoggerWrite](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/ISLogger_write) project demonstrates how to use the **cISLogger** c++ class in the [Inertial Sense SDK](https://github.com/inertialsense/inertial-sense-sdk) to log data from [InertialSense](https://inertialsense.com) products (IMX and GPX).
+Writes a log from raw serial bytes using `cISLogger` directly, without the `InertialSense` class. The example opens a serial port itself, asks the device to stream data, and passes every chunk of bytes it reads to the logger, which stores them in a `.raw` log.
 
-## Files
+## What you learn
 
-#### Project Files
+- Setting up a logger for writing: `cISLogger::InitSave()` with a `cISLogger::sSaveOptions` whose `logType` is `LOGTYPE_RAW`, `registerDevice()` to create the log for one device, and `EnableLogging(true)` ([ISLoggerWriteExample.cpp](ISLoggerWriteExample.cpp)).
+- Writing bytes to the log with `cISLogger::LogData(devLog, len, buf)`. With `LOGTYPE_RAW` the logger stores the byte stream as received, without decoding it, so it also keeps any other protocols the device sends.
+- Closing the log with `cISLogger::CloseAllFiles()`, which writes out the remaining data.
+- Opening a serial port with `serialPortPlatformInit()`, `serialPortOpen()` and reading it with `serialPortRead()`.
+- Starting a data stream without the `InertialSense` class: `is_comm_data()` sends a `DID_RMC` request with `RMC_PRESET_IMX_PPD` and `RMC_OPTIONS_PRESERVE_CTRL`, and a raw `$ASCE` NMEA command enables the `PINS1`, `PPIMU` and `GNGGA` messages.
+- Showing progress with `cISLogger::PrintLogDiskUsage()` and `cInertialSenseDisplay`.
 
-* [ISLoggerWriteExample.cpp](https://github.com/inertialsense/inertial-sense-sdk/tree/release/ExampleProjects/ISLogger_write/ISLoggerWriteExample.cpp)
+## Builds on
 
-#### SDK Files
+[1_Logger](../1_Logger), which logs through the `InertialSense` class. This example uses the lower-level `cISLogger` class and your own port handling.
 
-* [SDK](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src)
+## Hardware
 
+1 Inertial Sense device (IMX-5 or similar) on a serial port.
 
-## Implementation
+## Build
 
-### Step: Setup and Enable Logger
+Prerequisite on Linux: `sudo apt install libusb-1.0-0-dev`. Reading a serial port also needs membership of the `dialout` group on Linux (`sudo usermod -a -G dialout $USER`, then log in again).
 
-```C++
-   cISLogger logger;
-   logger.InitSave(cISLogger::eLogType::LOGTYPE_RAW, logPath);
-   logger.EnableLogging(true);
+From the `ExampleProjects` directory, as part of the full examples build:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
-### Step: Log serial port data to file
+The executable is `ISLoggerWrite`, under `build/4_Logging/2_Log_Write/`.
 
-```C++
-   uint8_t buf[512];
-   if (int len = serialPortRead(&s_serialPort, buf, sizeof(buf)))
-   {
-      // Log serial port data to file
-      logger.LogData(0, len, buf);
-   }
+Or on its own:
+
+```bash
+cmake -S 4_Logging/2_Log_Write -B build
+cmake --build build
 ```
 
-If reading one byte at a time from the serial port, the following applies. 
+## Run
 
-```C++
-   uint8_t byte;
-   if (serialPortReadChar(&s_serialPort, &byte))
-   {
-      // Log serial port data to file
-      logger.LogData(0, 1, &byte);
-   }
+```
+ISLoggerWrite <port>
 ```
 
-By default, data logs will be stored in the "IS_logs" directory in the current directory.
+| Argument | Meaning |
+| --- | --- |
+| `<port>` | The device's serial port, for example `/dev/ttyACM0` or `COM3`. Required. |
 
-``` bash
-build/IS_logs/LOG_SN30664_20180323_112822_0001.dat
+The baud rate (921600), the log directory (`test_log`) and the log format (raw) are fixed in the source. Quit with ctrl-c or by pressing `q`.
+
+```bash
+./ISLoggerWrite /dev/ttyACM0
 ```
 
-### Enabling a PPD Stream
+The log goes to a timestamped subdirectory of `test_log` in the working directory. The registered device uses the serial number 12345, which the source says need not match the real hardware, so the files are named `LOG_SN12345_<date>_<time>_<index>.raw`. The next example, [3_Log_Read](../3_Log_Read), reads that subdirectory back.
 
-There must be data streaming out of the IMX in order to log data.  The Post Process Data (PPD) message set is a predefined message set that is recommended for post-processing data analysis.  The following code demonstrates how to enable a PPD stream from the IMX.    
+## Expected output
 
-```C++
-   // Enable PPD data stream without disabling other messages
-   stream_configure_rmc_preset(RMC_PRESET_IMX_PPD, RMC_OPTIONS_PRESERVE_CTRL);
+`Started logger.  Press ctrl-c to quit.` is printed once. While data arrives, each pass of the loop clears the screen (`cInertialSenseDisplay::Clear()` and `Home()`) and calls `cISLogger::PrintLogDiskUsage()`. The disk-usage line looks like this, with illustrative values:
 
-   void stream_configure_rmc_preset(uint64_t bits = 0, uint32_t options = 0) 
-   {
-      is_comm_instance_t comm = {};
-      uint8_t buf[64];
-      is_comm_init(&comm, buffer, sizeof(buffer), NULL);
-      is_comm_enable_protocol(&comm, _PTYPE_INERTIAL_SENSE_DATA);
-      is_comm_enable_protocol(&comm, _PTYPE_NMEA);
-
-      rmc_t rmc;
-      rmc.bits = bits;
-      rmc.options = options;
-
-      int len = is_comm_data_to_buf(buf, sizeof(buf), &comm, DID_RMC, sizeof(rmc_t), 0, (void*)&rmc);
-
-      // Write command to serial port
-      serialPortWrite(&s_serialPort, buf, len);
-   }
+```
+Logging 0:00:12s   1.84 MB to: test_log/20261217_101530
 ```
 
-## Compile & Run (Linux/Mac)
+When a disk-usage limit is set, which it is by default (50% of the drive), the line continues with the root directory and its usage against the limit. On exit the program prints `Log files closed.`
 
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/ISLogger_write
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-   ``` bash
-   make
-   ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./build/ISLoggerWrite /dev/ttyACM0
-   ```
+`cISLogger::PrintStatistics()` is also called each pass, but its body is commented out in the SDK, so it prints nothing.
 
-## Compile & Run (Windows MS Visual Studio)
+## Test
 
-1. **Open Visual Studio:** Start Microsoft Visual Stdio.
+No automated test exists yet for this example. It needs a connected device. To check it by hand, run it for a few seconds, press ctrl-c, and confirm that a `.raw` file with a non-zero size exists in the new subdirectory of `test_log`.
 
-2. **Open the CMake Project:** 
+## SDK files used
 
-   - Go to **File** > **Open** > **CMake...**.
-   - Navigate to the folder containing your CMake project (where the **CMakeLists.txt** file is located).
-   - Select the **CMakeLists.txt** file and click **Open**.
-
-3. **Build the Project:** (F7)
-
-4. **Run the Executable:** 
-
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\ISLogger_write\VS_project\Release\ISLoggerWrite.exe COM3
-   ```
-
-## Summary
-
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us on the <a href="https://github.com/inertialsense/inertial-sense-sdk">inertial-sense-sdk</a> GitHub repository, and we will be happy to help.
+- [ISLogger.h](../../../src/ISLogger.h): `cISLogger`, `InitSave()`, `registerDevice()`, `LogData()`, `PrintLogDiskUsage()` and `CloseAllFiles()`.
+- [DeviceLog.h](../../../src/DeviceLog.h): `cDeviceLog`, the per-device log returned by `registerDevice()`.
+- [serialPortPlatform.h](../../../src/serialPortPlatform.h) and [serialPort.h](../../../src/serialPort.h): the serial port functions.
+- [ISComm.h](../../../src/ISComm.h): `is_comm_port_init()` and `is_comm_data()`.
+- [data_sets.h](../../../src/data_sets.h): `rmc_t`, `DID_RMC`, `RMC_PRESET_IMX_PPD` and `RMC_OPTIONS_PRESERVE_CTRL`.
+- [ISDisplay.h](../../../src/ISDisplay.h): `cInertialSenseDisplay`, used for ctrl-c and keyboard handling and the status display.
+- [ISUtilities.h](../../../src/ISUtilities.h): `SLEEP_MS()`.

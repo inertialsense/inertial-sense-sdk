@@ -1,112 +1,81 @@
-# SDK: Data Logging Example Project
+# Logger (ISLoggerExample)
 
-This [ISLoggerExample](https://github.com/inertialsense/inertial-sense-sdk/tree/main/ExampleProjects/ISLogger) project demonstrates how to use the **InertialSense** c++ class to enable data streaming and log data to file from [InertialSense](https://inertialsense.com) products (IMX and GPX).
+Logs a device's data to disk through the high-level `InertialSense` class. The class owns the serial port, the device and a logger thread, so the example is a short program: open the port, enable the logger, request a data stream and call `Update()` until you press ctrl-c.
 
-## Files
+## What you learn
 
-#### Project Files
+- Creating an `InertialSense` object with a binary-data callback, `InertialSense(msgHandlerIsb)`, and opening a port with `InertialSense::Open()` ([ISLoggerExample.cpp](ISLoggerExample.cpp)).
+- Choosing a log format with `cISLogger::sSaveOptions` and `cISLogger::ParseLogType()`, and starting logging with `InertialSense::EnableLogger()`.
+- Requesting data: `StopBroadcasts()` to stop existing streams, then `BroadcastBinaryDataRmcPreset(RMC_PRESET_INS)` for the standard set of INS messages. The source also shows, commented out, `BroadcastBinaryData(DID_IMU, 10)` for a single data set at a chosen period.
+- Running the processing loop with `InertialSense::Update()` until `cInertialSenseDisplay::ExitProgram()` reports ctrl-c, then `InertialSense::Close()`, which stops logging and flushes the files.
+- The binary data callback signature `int (void* ctx, p_data_t* data, port_handle_t port)`. The example's handler only counts the messages it receives.
 
-* [ISLoggerExample.cpp](https://github.com/inertialsense/inertial-sense-sdk/tree/main/ExampleProjects/ISLogger/ISLoggerExample.cpp)
+## Builds on
 
-#### SDK Files
+[3_Extending/2_Custom_Device](../../3_Extending/2_Custom_Device), which receives device data through an `ISDevice` subclass. This example uses the `InertialSense` class, which wraps the port, device and data handling, and adds logging.
 
-* [SDK](https://github.com/inertialsense/inertial-sense-sdk/tree/main/src)
+## Hardware
 
+1 Inertial Sense device (IMX-5 or similar) on a serial port.
 
-## Implementation
+## Build
 
-### Step 1: Add Includes
+Prerequisite on Linux: `sudo apt install libusb-1.0-0-dev`. Reading a serial port also needs membership of the `dialout` group on Linux (`sudo usermod -a -G dialout $USER`, then log in again).
 
-```C++
-#include "InertialSense.h"
+From the `ExampleProjects` directory, as part of the full examples build:
+
+```bash
+cmake -S . -B build
+cmake --build build
 ```
 
-### Step 2: Instantiate InertialSense class
+The executable is `ISLoggerExample`, under `build/4_Logging/1_Logger/`.
 
-```C++
-	// InertialSense class wraps communications and logging in a convenient, easy to use class
-	InertialSense inertialSense(dataCallback);
-	if (!inertialSense.Open(argv[1]))
-	{
-		std::cout << "Failed to open com port: " << argv[1] << std::endl;
-	}
+Or on its own:
+
+```bash
+cmake -S 4_Logging/1_Logger -B build
+cmake --build build
 ```
 
-### Step 3: Enable data logger
+## Run
 
-```C++
-	// get log type from command line
-	cISLogger::eLogType logType = (argc < 3 ? cISLogger::eLogType::LOGTYPE_DAT : cISLogger::ParseLogType(argv[2]));
-	inertialSense.EnableLogger(true, "", logType);
+```
+ISLoggerExample <port> [log type]
 ```
 
-### Step 4: Enable data broadcasting
+| Argument | Meaning |
+| --- | --- |
+| `<port>` | The device's serial port, for example `/dev/ttyACM0` or `COM3`. Required. |
+| `[log type]` | `raw`, `csv`, `kml` or `json`. Any other value, or no value, selects the default `dat` format. |
 
-```C++
-	// broadcast the standard set of post processing messages (ins, imu, etc.)
-	inertialSense.BroadcastBinaryDataRmcPreset();
-
-	// instead of the rmc preset (real-time message controller) you can request individual messages...
-	// inertialSense.BroadcastBinaryData(DID_IMU, 10); // imu every 10 milliseconds (100 hz)
+```bash
+./ISLoggerExample /dev/ttyACM0 raw
 ```
 
-By default, data logs will be stored in the "IS_logs" directory in the current directory.
+Press ctrl-c to stop.
 
-``` bash
-build/IS_logs/LOG_SN30664_20180323_112822_0001.dat
+The log goes to a timestamped subdirectory of `IS_logs` in the working directory, because the example passes an empty log path and the default `sSaveOptions`. Each file is named `LOG_SN<serial>_<date>_<time>_<index>` with the extension of the chosen format.
+
+## Expected output
+
+The program prints a count of the data sets received, updated in place with a carriage return, after the line `Started logger...`. The count is illustrative:
+
+```
+Started logger...
+Data count: 18342
 ```
 
-## Compile & Run (Linux/Mac)
+On ctrl-c, `InertialSense::Close()` disables the logger and prints `Disabling logger...`. If the port cannot be opened the program prints `Failed to open com port at <port>` and carries on, so it then runs without a device and logs nothing.
 
-1. Install necessary dependencies
-   ``` bash
-   # For Debian/Ubuntu linux, install libusb-1.0-0-dev from packages
-   sudo apt update && sudo apt install libusb-1.0-0-dev
-   # For MacOS, install libusb using brew
-   brew install libusb
-   ```
-2. Create build directory
-   ``` bash
-   cd inertial-sense-sdk/ExampleProjects/Logger
-   mkdir build
-   ```
-3. Run cmake from within build directory
-   ``` bash
-   cd build
-   cmake ..
-   ```
-4. Compile using make
-   ``` bash
-   make
-   ```
-5. If necessary, add current user to the "dialout" group to read and write to the USB serial communication ports.  In some cases the Modem Manager must be disabled to prevent interference with serial communication. 
-   ```bash
-   sudo usermod -a -G dialout $USER
-   sudo usermod -a -G plugdev $USER
-   sudo systemctl disable ModemManager.service && sudo systemctl stop ModemManager.service
-   (reboot computer)
-   ```
-6. Run executable
-   ``` bash
-   ./build/ISLoggerExample /dev/ttyUSB0
-   ```
-## Compile & Run (Windows MS Visual Studio)
+## Test
 
-1. **Open Visual Studio:** Start Microsoft Visual Stdio.
-2. **Open the CMake Project:** 
+No automated test exists yet for this example. It needs a connected device. To check it by hand, run it for a few seconds and confirm that a new subdirectory with log files appeared under `IS_logs`.
 
-   - Go to **File** > **Open** > **CMake...**.
-   - Navigate to the folder containing your CMake project (where the **CMakeLists.txt** file is located).
-   - Select the **CMakeLists.txt** file and click **Open**.
+## SDK files used
 
-3. **Build the Project:** (F7)
-
-4. **Run the Executable:** 
-
-   ``` bash
-   C:\inertial-sense-sdk\ExampleProjects\ISLogger\VS_project\Release\ISLoggerExample.exe COM3
-   ```
-
-## Summary
-
-That covers all the basic functionality you need to set up and talk to <a href="https://inertialsense.com">InertialSense</a> products.  If this doesn't cover everything you need, feel free to reach out to us on the <a href="https://github.com/inertialsense/inertial-sense-sdk">inertial-sense-sdk</a> GitHub repository, and we will be happy to help.
+- [InertialSense.h](../../../src/InertialSense.h): the `InertialSense` class (`Open()`, `EnableLogger()`, `StopBroadcasts()`, `BroadcastBinaryDataRmcPreset()`, `Update()`, `Close()`).
+- [ISLogger.h](../../../src/ISLogger.h): `cISLogger`, `cISLogger::sSaveOptions` and `cISLogger::ParseLogType()`.
+- [ISDisplay.h](../../../src/ISDisplay.h): `cInertialSenseDisplay`, used here for ctrl-c handling.
+- [data_sets.h](../../../src/data_sets.h): `RMC_PRESET_INS` and the data IDs.
+- [ISComm.h](../../../src/ISComm.h): `p_data_t`.
