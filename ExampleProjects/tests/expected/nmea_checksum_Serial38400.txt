@@ -1,0 +1,8 @@
+File name: NMEAReads/Serial38400.txt
+Mismatch 1:
+Line: 32370 Expected: 0 Calculated: 77
+String:
+$GPGSV,4,1,13,08,15,319,32,10,58,287,47,1
+
+Run finished with 32371 lines run with 1 checksum mismatches!
+

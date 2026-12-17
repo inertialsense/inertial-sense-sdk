@@ -498,6 +498,40 @@ class BuildTestManager:
             self.result = result
         return result
 
+    def test_ctest(self, test_name, test_dir):
+        """
+        Runs the CTest tests registered by a built CMake project.
+
+        @param test_name  label used in the summary roll-up
+        @param test_dir   project directory; the build tree is expected in the same place build_cmake() puts it
+        @return           ctest's exit status, or 0 when tests are not being run
+
+        `--no-tests=error` makes a project that registers no tests fail instead of passing silently. Like
+        test_exec(), the process is started from an argv list with shell=False.
+        """
+        if not self.run_test:
+            return
+        suffix = f"-{self.build_type.lower()}" if self.is_windows else ""
+        build_dir = os.path.normpath(os.path.join(str(test_dir), f"build{suffix}"))
+        if not os.path.isdir(build_dir):
+            raise FileNotFoundError(f"Directory not found: {build_dir}")
+
+        ctest_argv = ["ctest", "--output-on-failure", "--no-tests=error"]
+        print(f"test_dir: {build_dir}")
+        print(f"exec_cmd: {self.format_cmd_for_log(ctest_argv)}")
+
+        self.test_header(test_name)
+        result = 0
+        try:
+            subprocess.check_call(ctest_argv, cwd=build_dir, shell=False, env=os.environ.copy())
+        except subprocess.CalledProcessError as e:
+            print(f"Error testing {test_name}!")
+            result = e.returncode
+        self.test_footer(result)
+        if result:
+            self.result = result
+        return result
+
     def clean_rm(self, path):
         if self.run_clean:
             if os.path.exists(path):
@@ -517,7 +551,10 @@ class BuildTestManager:
             if result:
                 sys.exit(result)
         if self.run_test and self.project_dir:
-            result = self.test_exec(self.project_name, self.project_dir, self.exec_name)
+            if self.exec_name == "ctest":
+                result = self.test_ctest(self.project_name, self.project_dir)
+            else:
+                result = self.test_exec(self.project_name, self.project_dir, self.exec_name)
             if result:
                 sys.exit(result)
         sys.exit(0)

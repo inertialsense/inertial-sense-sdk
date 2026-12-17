@@ -1,0 +1,4 @@
+Attempting to bind and use virtual port TEST0
+Attempting to send msg 'IMPORTANT MESSAGE'
+Loopback test good on comm port 'TEST0', 17 bytes sent/recvd
+Program complete, see inertial_sense.log for more results details

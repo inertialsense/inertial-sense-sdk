@@ -47,3 +47,21 @@ function(is_add_example TARGET_NAME)
     # Link IS-SDK libraries to the executable
     include(${IS_SDK_DIR}/include_is_sdk_target_link_libraries.cmake)
 endfunction()
+
+# is_add_output_test(<test name> EXE <target> EXPECTED <file> [ARGS <arg>...] [WORKING_DIRECTORY <dir>])
+#   Registers a CTest test that runs the example executable and requires its standard output to equal the expected file
+#   (see tests/run_example.py). The test is skipped silently when no Python 3 interpreter is available.
+function(is_add_output_test TEST_NAME)
+    cmake_parse_arguments(IS_TEST "" "EXE;EXPECTED;WORKING_DIRECTORY" "ARGS" ${ARGN})
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(NOT Python3_Interpreter_FOUND)
+        return()
+    endif()
+    if(NOT IS_TEST_WORKING_DIRECTORY)
+        set(IS_TEST_WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
+    endif()
+    add_test(NAME ${TEST_NAME}
+        COMMAND ${Python3_EXECUTABLE} ${IS_SDK_DIR}/ExampleProjects/tests/run_example.py
+            --exe $<TARGET_FILE:${IS_TEST_EXE}> --expected ${IS_TEST_EXPECTED} -- ${IS_TEST_ARGS}
+        WORKING_DIRECTORY ${IS_TEST_WORKING_DIRECTORY})
+endfunction()

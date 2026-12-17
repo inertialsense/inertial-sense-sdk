@@ -23,6 +23,7 @@ bm.build_cmake("SDK_Examples", sdk_dir / "ExampleProjects")
 ###############################################################################
 
 bm.test_exec("IS-SDK Unit Tests",    sdk_dir / "tests", "IS-SDK_unit-tests")
+bm.test_ctest("SDK Examples",         sdk_dir / "ExampleProjects")
 
 
 ###############################################################################

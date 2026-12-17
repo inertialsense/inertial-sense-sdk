@@ -2,6 +2,9 @@ CMAKE_MINIMUM_REQUIRED(VERSION 3.21.0)
 
 project(ExampleProjects)
 
+# Examples that have an output test register it with add_test(); run them with ctest from the build directory.
+enable_testing()
+
 if (MSVC)
     # Use modern standards with MSVC, scoped per language
     set(CMAKE_CXX_STANDARD 20)
@@ -24,6 +27,7 @@ endif()
 
 # Every example built by this single build, in learning order. Paths are relative to this directory.
 set(IS_EXAMPLE_DIRS
+    1_Protocols/1_Simple_Comms_C
     1_Protocols/2_ISComm
     1_Protocols/3_Ascii
     1_Protocols/4_NMEA_Checksum
@@ -62,3 +66,13 @@ foreach(_list_file IN LISTS _is_all_example_lists)
         message(FATAL_ERROR "ExampleProjects/${_dir} has a CMakeLists.txt but is not in IS_EXAMPLE_DIRS or IS_EXAMPLE_DIRS_EXCLUDED (ExampleProjects/CMakeLists.txt). Add it to one of them.")
     endif()
 endforeach()
+
+# The guard above is itself tested: configure with an unregistered example directory and expect the failure.
+# Linux and macOS only, because the test starts a nested cmake configure with the default generator.
+if(UNIX)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME example.registration_guard
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/tests/examples_registration_guard.py --examples-dir ${CMAKE_CURRENT_LIST_DIR})
+    endif()
+endif()

@@ -75,6 +75,9 @@ jobs:
       - name: Build SDK Examples
         run: python3 build_manager.py SDK_Examples ../ExampleProjects
 
+      - name: Test SDK Examples
+        run: python3 build_manager.py SDK_Examples ../ExampleProjects ctest --no-build --test
+
   ba_windows:
     name: "General Software Windows"
     runs-on: [self-hosted, windows, x64]
@@ -116,6 +119,9 @@ jobs:
 
       - name: Build SDK Examples
         run: ./build_sdk_examples.bat
+
+      - name: Test SDK Examples
+        run: ./build_sdk_examples.bat ctest --no-build --test
 
   ros1-bridge-tests:
     name: "ROS1 Bridge Tests"
