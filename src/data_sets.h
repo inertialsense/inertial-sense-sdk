@@ -4795,11 +4795,19 @@ typedef struct
 //  GPX
 // -----------------------------------------------------------------------
 
-/** @brief GPX system configuration bits, used with DID_GPX_FLASH_CFG::sysCfgBits (gpx_flash_cfg_t.sysCfgBits). Controls VCC_RF power switching and the brownout reset threshold. GPX_SYS_CFG_BITS_BOR_LEVEL_x are raw 2-bit codes (0-3), not pre-shifted bit flags -- shift the desired code left by GPX_SYS_CFG_BITS_BOR_THRESHOLD_OFFSET and mask with GPX_SYS_CFG_BITS_BOR_THRESHOLD_MASK before ORing it into sysCfgBits. */
+/** @brief GPX system configuration bits, used with DID_GPX_FLASH_CFG::sysCfgBits (gpx_flash_cfg_t.sysCfgBits). Controls VCC_RF power switching, the PPS outputs and the brownout reset threshold.
+ * GPX_SYS_CFG_BITS_BOR_LEVEL_x are raw 2-bit codes (0-3), not pre-shifted bit flags -- shift the desired code left by GPX_SYS_CFG_BITS_BOR_THRESHOLD_OFFSET and mask with
+ * GPX_SYS_CFG_BITS_BOR_THRESHOLD_MASK before ORing it into sysCfgBits. */
 enum eGpxSysConfigBits
 {
     GPX_SYS_CFG_BITS_DISABLE_VCC_RF         = 0x00000001,  //!< Disable (tri-state) VCC_RF (GPX pin 16) output supplied via VAUX (GPX pin 40)
     GPX_SYS_CFG_BITS_EXT_AIDING_LATENCY     = 0x00000002,  //!< Timestamp the DID_EXT_AIDING_POS/_VEL observations the GPX outputs (GRMC_BITS_EXT_AIDING_POS/_VEL) with a fixed latency (150 ms position, 250 ms velocity; EXT_AIDING_STATUS_TIME_LATENCY) instead of GNSS time of week, so a consumer that has no GNSS time can still use them. Clear (default): GNSS time of week.
+    /**
+     * Disable the GNSS1 and GNSS2 PPS (timepulse) outputs. The receivers stop generating the pulse and each PPS pin stays at its idle level, as before a receiver has a time fix; GNSS
+     * solutions and all serial output are unchanged. A device that takes time from the GPX PPS reports no PPS, and the GPX does not report GPX_HDW_STATUS_ERR_NO_GNSS1_PPS/_GNSS2_PPS.
+     * A change reinitializes both receivers. Clear (default): PPS output enabled.
+     */
+    GPX_SYS_CFG_BITS_DISABLE_PPS_OUTPUT     = 0x00000004,
 
     GPX_SYS_CFG_BITS_BOR_LEVEL_0            = 0x0,  //!< Brownout reset threshold voltage level: 1.65 - 1.75 V (default)
     GPX_SYS_CFG_BITS_BOR_LEVEL_1            = 0x1,  //!< Brownout reset threshold voltage level: 2.0 - 2.1 V

@@ -6,7 +6,7 @@
  *        (ISBFirmwareUpdater or ISDFUFirmwareUpdater) through the fwUpdate wire protocol.
  *
  * @author Kyle Mallory on 8/18/23.
- * @copyright Copyright (c) 2023 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef SDK_ISFIRMWAREUPDATER_H
@@ -325,22 +325,16 @@ public:
      */
     ISFirmwareUpdater(port_handle_t port, const dev_info_t *devInfo, ISFwUpdateState& state) : FirmwareUpdateHost(), port(port), devInfo(devInfo), updateState(state), activeCmd(&nullCmd) { }
 
-    /**
-     * Constructor to initiate and manage updating a firmware image of the specified device
-     * @param device handle to the device to be updated
-     * @param state the shared state object this updater reports progress/status into
-     */
     explicit ISFirmwareUpdater(device_handle_t device, ISFwUpdateState& state);
 
     /** @param cb callback invoked with formatted status/progress messages as the update proceeds */
     void setInfoProgressCb(fwUpdate::pfnStatusCb cb) { pfnStatus_cb = cb; }
 
+    /** Releases the firmware package, stops watching for the device to return on a new port, and frees the device-specific updater. */
     ~ISFirmwareUpdater() override {
         cleanupFirmwarePackage();
 
-        if (portListenerHdl) {
-            PortManager::getInstance().removePortListener(portListenerHdl);
-        }
+        returnWatch.reset();
 
         if (deviceUpdater) {
             delete deviceUpdater;
@@ -557,7 +551,7 @@ private:
 
     mutable std::recursive_mutex mutex;                     //!< make things thread-safe??
     fwUpdate::pfnStatusCb pfnStatus_cb = nullptr;           //!< callback for status updates
-    PortManager::port_listener_handle_t portListenerHdl {}; //!< handle to a port listener so we can watch for devices that reboot
+    std::shared_ptr<void> returnWatch{};                    //!< keeps this updater's device registered with the shared watch for devices that reboot
 
     /** These are member variables that are indicate the state of this updater (not a specific upload, etc) **/
 
