@@ -1,14 +1,21 @@
 /**
  * @file ISBootloaderDFU.cpp
- * @author Dave Cutting
  * @brief Inertial Sense bootloader routines for DFU devices
- * 
+ *
+ * Implements the STM32 USB DFU (Device Firmware Upgrade) bootloader protocol over libusb: enumerating DFU-mode
+ * devices, identifying them by their OTP serial number, erasing and programming flash from an Intel-HEX image, and
+ * restoring the boot option bytes so the unit starts from flash afterwards. It is the lowest level of the update
+ * chain, reached from the ISB bootloader by way of the ROM bootloader.
+ *
+ * @author Dave Cutting
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved. See the MIT
+ *            license text below.
  */
 
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -19,6 +26,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "ISBootloaderDFU.h"
 #include "DfuResetThrottle.h"
+#include "ISLibusbApi.h"
 #include "ihex.h"
 #include "ISUtilities.h"
 
@@ -78,6 +86,13 @@ is_operation_result cISBootloaderDFU::match_test(void* param)
     return IS_OP_ERROR;
 }
 
+/**
+ * Counts the DFU-mode USB devices that are connected, without opening them.
+ *
+ * Does nothing and reports none when another enumeration holds m_DFUmutex, when libusb cannot be initialised, or when libusb cannot
+ * list the devices.
+ * @return the number of DFU-mode devices found
+ */
 int cISBootloaderDFU::get_num_devices()
 {
     int present = 0;
@@ -91,11 +106,19 @@ int cISBootloaderDFU::get_num_devices()
 
     if (m_DFUmutex.try_lock())
     {
-        libusb_init(NULL);
+        if (libusbApi().init(NULL) != LIBUSB_SUCCESS) {
+            m_DFUmutex.unlock();
+            return 0;
+        }
 
-        size_t device_count = libusb_get_device_list(NULL, &device_list);
+        ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+        if (device_count < 0) {
+            libusb_exit(NULL);
+            m_DFUmutex.unlock();
+            return 0;
+        }
 
-        for (size_t i = 0; i < device_count; ++i) {
+        for (ssize_t i = 0; i < device_count; ++i) {
             dev = device_list[i];
 
             ret_libusb = libusb_get_device_descriptor(dev, &desc);
@@ -126,6 +149,12 @@ int cISBootloaderDFU::get_num_devices()
     return present;
 }
 
+/**
+ * Enumerates the DFU-mode devices that are present, opening each one.
+ *
+ * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
+ * @return IS_OP_OK, or IS_OP_ERROR when libusb cannot list the devices, in which case list->present is 0
+ */
 is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
 {
     list->present = 0;
@@ -137,9 +166,10 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list)
     struct libusb_config_descriptor* cfg;
     int ret_libusb;
 
-    size_t device_count = libusb_get_device_list(NULL, &device_list);
+    ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+    if (device_count < 0) return IS_OP_ERROR;
 
-    for (size_t i = 0; i < device_count; ++i) {
+    for (ssize_t i = 0; i < device_count; ++i) {
         dev = device_list[i];
 
         ret_libusb = libusb_get_device_descriptor(dev, &desc);
