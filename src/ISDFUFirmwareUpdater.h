@@ -6,7 +6,7 @@
  *        by the rest of the firmware update stack, plus static device enumeration/discovery.
  *
  * @author Kyle Mallory on 11/28/23.
- * @copyright Copyright (c) 2023 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_DFU_FIRMWAREUPDATER_H
@@ -573,7 +573,7 @@ public:
     typedef std::function<void(const DfuDeviceInfo &info)> pfnDfuDeviceFoundCb;
 
     /**
-     * Enumerate connected DFU devices.
+     * Enumerate connected DFU devices. Needs a successful initLibUSB() first; without one it enumerates nothing.
      * @param devices       receives one DFUDevice* per enumerated device (caller takes ownership)
      * @param vid           USB vendor id filter (0 = any)
      * @param pid           USB product id filter (0 = any)

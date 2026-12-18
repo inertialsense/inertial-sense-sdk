@@ -1,13 +1,18 @@
 /**
- * @file ISDFUFirmwareUpdater.cpp 
- * @brief ${BRIEF_DESC}
+ * @file ISDFUFirmwareUpdater.cpp
+ * @brief Implements USB DFU device discovery and firmware programming over libusb: enumerating DFU-mode devices, the read-protection
+ *        checks, the programming sequence, and the step-driven discovery state machine.
+ *
+ * Discovery needs libusb's default context, which exists only after a successful initLibUSB(); on a host with no USB bus it does not
+ * exist, and every enumeration here returns nothing in that case.
  *
  * @author Kyle Mallory on 11/28/23.
- * @copyright Copyright (c) 2023 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #include "ISDFUFirmwareUpdater.h"
 #include "DfuResetThrottle.h"
+#include "ISLibusbApi.h"
 #include <fstream>
 #include <algorithm>
 #include <chrono>
@@ -29,16 +34,15 @@
 std::mutex ISDFUFirmwareUpdater::dfuMutex;
 bool ISDFUFirmwareUpdater::libUsbAvailable = false;
 
+/**
+ * Initialises libusb's default context for DFU discovery and records whether that worked in libUsbAvailable.
+ *
+ * Call it once before getAvailableDevices(), getNumDevices() or the discovery state machine. libusb fails to initialise on a host with
+ * no USB bus or without permission to use it, and the default context does not exist then, so those calls enumerate nothing when this
+ * did not succeed.
+ */
 void ISDFUFirmwareUpdater::initLibUSB() {
-    // BUGFIX (pending SN ticket): libusb_init()'s return value was previously discarded, so a
-    // failed init (e.g. no /dev/bus/usb -- no USB subsystem present, as in a container with no
-    // hardware passthrough, or a sandboxed/permission-restricted environment) left the default
-    // context uninitialized while this unconditionally logged "libusb initialized" success.
-    // getNumDevices() then called libusb_get_device_list(NULL, ...) on that broken context,
-    // segfaulting inside pthread_mutex_lock on the first DFU discovery poll. Mirrors the
-    // already-correct pattern in ISBootloaderThread.cpp:58 (m_use_dfu = libusb_init(NULL) ==
-    // LIBUSB_SUCCESS).
-    int result = libusb_init(NULL);
+    int result = libusbApi().init(NULL);
     libUsbAvailable = (result == LIBUSB_SUCCESS);
     if (libUsbAvailable) {
         log_info(IS_LOG_FWUPDATE, "DFU: libusb initialized");
@@ -133,8 +137,21 @@ dfu_error DFUDevice::libusbError(int libusbCode) {
  * @param onDeviceFound optional callback invoked per device as it is identified (see header)
  * @return the number of dfu devices discovered (devices.size())
  */
+/**
+ * Enumerates the connected DFU devices, opening each one.
+ *
+ * Needs a successful initLibUSB() first; without one, or when libusb cannot list the devices, it enumerates nothing.
+ * @param devices       receives one DFUDevice* per enumerated device (caller takes ownership)
+ * @param vid           USB vendor id filter (0 = any)
+ * @param pid           USB product id filter (0 = any)
+ * @param onDeviceFound if provided, called for each device as it is identified, on the calling thread
+ * @return the number of devices enumerated into devices
+ */
 size_t ISDFUFirmwareUpdater::getAvailableDevices(std::vector<DFUDevice *> &devices, uint16_t vid, uint16_t pid,
                                                  pfnDfuDeviceFoundCb onDeviceFound) {
+    if (!libUsbAvailable)  // initLibUSB() never succeeded -- the default context is unusable
+        return 0;
+
     libusb_device **device_list;
     libusb_device *dev;
 
@@ -145,12 +162,15 @@ size_t ISDFUFirmwareUpdater::getAvailableDevices(std::vector<DFUDevice *> &devic
     {
         std::lock_guard<std::mutex> lock(dfuMutex);
 
-        size_t device_count = libusb_get_device_list(NULL, &device_list);
-        log_info(IS_LOG_FWUPDATE, "DFU getAvailableDevices: libusb found %zu USB device(s), filtering for VID=%04X PID=%04X",
-                 device_count, vid, pid);
+        ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+        if (device_count < 0) {
+            log_error(IS_LOG_FWUPDATE, "DFU getAvailableDevices: libusb_get_device_list() failed (%d)", (int)device_count);
+            return 0;
+        }
+        log_info(IS_LOG_FWUPDATE, "DFU getAvailableDevices: libusb found %zd USB device(s), filtering for VID=%04X PID=%04X", device_count, vid, pid);
 
         int dfuCount = 0;
-        for (size_t i = 0; i < device_count; ++i) {
+        for (ssize_t i = 0; i < device_count; ++i) {
             dev = device_list[i];
 
             if (isDFUDevice(dev, vid, pid)) {
@@ -196,6 +216,11 @@ size_t ISDFUFirmwareUpdater::getAvailableDevices(std::vector<DFUDevice *> &devic
 /**
  * Returns the number of DFU devices currently connected, without opening or classifying them.
  * Uses the same mutex as getAvailableDevices() for consistent access.
+ *
+ * Reports none without a successful initLibUSB(), or when libusb cannot list the devices.
+ * @param vid USB vendor id filter (0 = any)
+ * @param pid USB product id filter (0 = any)
+ * @return the number of connected DFU devices matching vid and pid
  */
 int ISDFUFirmwareUpdater::getNumDevices(uint16_t vid, uint16_t pid) {
     if (!libUsbAvailable)      // initLibUSB() never succeeded -- the default context is unusable
@@ -204,8 +229,9 @@ int ISDFUFirmwareUpdater::getNumDevices(uint16_t vid, uint16_t pid) {
     int count = 0;
     // No mutex needed — libusb enumeration is thread-safe, and we only read descriptors here.
     libusb_device **device_list;
-    size_t device_count = libusb_get_device_list(NULL, &device_list);
-    for (size_t i = 0; i < device_count; ++i) {
+    ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+    if (device_count < 0) return 0;
+    for (ssize_t i = 0; i < device_count; ++i) {
         if (isDFUDevice(device_list[i], vid, pid))
             count++;
     }
