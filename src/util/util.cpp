@@ -1492,6 +1492,7 @@ const char* utils::platformTypeName(uint8_t platformType) {
         case PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA:   return "TBED2-G1-LAMBDA";
         case PLATFORM_CFG_TYPE_TBED2_G2_W_LAMBDA:   return "TBED2-G2-LAMBDA";
         case PLATFORM_CFG_TYPE_IG2_1:               return "IG2.1";
+        case PLATFORM_CFG_TYPE_BRIDGE_BOARD:        return "BRIDGE-BOARD";
         default:                                    return nullptr;   // includes 4, an unassigned gap
     }
 }

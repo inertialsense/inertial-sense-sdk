@@ -1740,6 +1740,7 @@ enum eSystemCommand
     SYS_CMD_SAVE_FLASH                                              = 97,  //!< Save current flash config to persistent flash memory (uint32 inv: 4294967198)
     SYS_CMD_SAVE_GNSS_ASSIST_TO_FLASH_RESET                         = 98,  //!< Save GNSS assist data (ephemeris/almanac) to flash then reset (uint32 inv: 4294967197)
     SYS_CMD_SOFTWARE_RESET                                          = 99,  //!< Software reset (uint32 inv: 4294967196)
+
     SYS_CMD_MANF_UNLOCK                                             = 1122334455,  //!< Manufacturing unlock, required before any SYS_CMD_MANF_* command below is accepted (uint32 inv: 3172632840)
     SYS_CMD_MANF_ERASE_CALIBRATION_MOTION                           = 1357924678,  //!< Manufacturing: erase motion calibration. SYS_CMD_MANF_UNLOCK must be sent prior to this command. (uint32 inv: 2937042617)
     SYS_CMD_MANF_ERASE_CALIBRATION                                  = 1357924679,  //!< Manufacturing: erase calibration. SYS_CMD_MANF_UNLOCK must be sent prior to this command. (uint32 inv: 2937042616)
@@ -1747,10 +1748,11 @@ enum eSystemCommand
     SYS_CMD_MANF_CHIP_ERASE                                         = 1357924681,  //!< Manufacturing: chip erase. SYS_CMD_MANF_UNLOCK must be sent prior to this command.  A device power cycle may be necessary to complete this command. (uint32 inv: 2937042614)
     SYS_CMD_MANF_DOWNGRADE_CALIBRATION                              = 1357924682,  //!< Manufacturing: downgrade calibration. SYS_CMD_MANF_UNLOCK must be sent prior to this command. (uint32 inv: 2937042613)
     SYS_CMD_MANF_ENABLE_ROM_BOOTLOADER                              = 1357924683,  //!< Manufacturing: enable ROM bootloader. SYS_CMD_MANF_UNLOCK must be sent prior to this command.  A device power cycle may be necessary to complete this command. (uint32 inv: 2937042612)
-    SYS_CMD_MANF_LED_ON                                             = 1357924684,  //!< Enable testbed LED on IMX (sysStatus) and GPX (hdwStatus). (uint32 inv: 2937042611)
-    SYS_CMD_MANF_LED_OFF                                            = 1357924685,  //!< Disable testbed LED on IMX (sysStatus) and GPX (hdwStatus). (uint32 inv: 2937042610)
-    SYS_CMD_MANF_LED_GREEN                                          = 1357924686,  //!< GPX testbed LED: green on, red off. (uint32 inv: 2937042609)
-    SYS_CMD_MANF_LED_RED                                            = 1357924687,  //!< GPX testbed LED: red on, green off. (uint32 inv: 2937042608)
+    SYS_CMD_MANF_LED_ON                                             = 1357924684,  //!< Manufacturing: Enable testbed LED on IMX (sysStatus) and GPX (hdwStatus). (uint32 inv: 2937042611)
+    SYS_CMD_MANF_LED_OFF                                            = 1357924685,  //!< Manufacturing: Disable testbed LED on IMX (sysStatus) and GPX (hdwStatus). (uint32 inv: 2937042610)
+    SYS_CMD_MANF_LED_GREEN                                          = 1357924686,  //!< Manufacturing: GPX testbed LED: green on, red off. (uint32 inv: 2937042609)
+    SYS_CMD_MANF_LED_RED                                            = 1357924687,  //!< Manufacturing: GPX testbed LED: red on, green off. (uint32 inv: 2937042608)
+    SYS_CMD_MANF_RESET_SERIAL_NUMBER                                = 1357924688,  //!< Manufacturing: write a new OTP record that keeps every field of the newest one but resets the serial number to the one computed from the processor UID, then reset the device. SYS_CMD_MANF_UNLOCK must be sent prior to this command. (uint32 inv: 2937042607)
 
     SYS_CMD_FAULT_TEST_TRIG_MALLOC                                  = 57005,  //!< Fault injection test: trigger a malloc-related fault
     SYS_CMD_FAULT_TEST_TRIG_HARD_FAULT                              = 57006,  //!< Fault injection test: trigger a hard fault
@@ -3550,12 +3552,13 @@ enum ePlatformConfig
     PLATFORM_CFG_TYPE_IG1_G1                                                        = (int)14,  //!< IG-1.1 and later:    PPS1 on G15 (pin 20)
     PLATFORM_CFG_TYPE_IG1_G2                                                        = (int)15,  //!< IG-1.1 and later:    PPS1 on G15 (pin 20)
     PLATFORM_CFG_TYPE_IG2                                                           = (int)16,  //!< IG-2:                PPS1 on G15 (pin 20)
-    PLATFORM_CFG_TYPE_LAMBDA_G1                                                     = (int)17,  //!< Enable UBX output on Lambda for testbed
+    PLATFORM_CFG_TYPE_LAMBDA_G1                                                     = (int)17,  //!< Enable UBX output on Lambda for testbed and BridgeBoard v1.3 and prior
     PLATFORM_CFG_TYPE_LAMBDA_G2                                                     = (int)18,  //!< Enable UBX output on Lambda for testbed
     PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA                                             = (int)19,  //!< Enable UBX input from Lambda
     PLATFORM_CFG_TYPE_TBED2_G2_W_LAMBDA                                             = (int)20,  //!< Enable UBX input from Lambda
     PLATFORM_CFG_TYPE_IG2_1                                                         = (int)21,  //!< IG-2.1 and later:    PPS1 on G15 (pin 20), PPS2 on G13 (pin 14)
-    PLATFORM_CFG_TYPE_COUNT                                                         = (int)22,  //!< Number of defined platform/carrier-board types
+    PLATFORM_CFG_TYPE_BRIDGE_BOARD                                                  = (int)22,  //!< Bridge board v1.4 and later:         Reference IMU on Ser0, ISB ref IMU output on Ser1
+    PLATFORM_CFG_TYPE_COUNT                                                         = (int)23,  //!< Number of defined platform/carrier-board types
 
     // Presets
     PLATFORM_CFG_PRESET_MASK                                                        = (int)0x0000FF00,  //!< Mask for carrier-specific preset selector field
