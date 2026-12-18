@@ -563,11 +563,14 @@ public:
     // Core Interface Functions - these should be the only calls which call into the ComManager functions directly,
     //     these are essentially the basis of all comms to the device, with few exceptions.
 
-    /** @brief Sends a raw ISB packet (pktInfo/did/data) to the device. @return bytes sent, or -1 if not connected or the device is in the bootloader. */
+    /** @brief Sends a raw ISB packet (pktInfo/did/data) to the device. @return 0 on success, -1 on failure (including not connected, or the device is in the bootloader). */
     int Send(uint8_t pktInfo, void *data=NULL, uint16_t did=0, uint16_t size=0, uint16_t offset=0) { std::lock_guard<std::recursive_mutex> lock(portMutex); return (isConnected() && devInfo.hdwRunState != HDW_STATE_BOOTLOADER) ? comManagerSend(port, pktInfo, data, did, size, offset) : -1; }
-    /** @brief Sends a raw byte buffer directly to the device's port, bypassing ISB packet framing. @return bytes sent, or -1 if not connected or the device is in the bootloader. */
+    /**
+     * @brief Sends a raw byte buffer directly to the device's port, bypassing ISB packet framing.
+     * @return 0 on success, -1 on failure (including not connected, or the device is in the bootloader).
+     */
     int SendRaw(const void* data, uint32_t length) { std::lock_guard<std::recursive_mutex> lock(portMutex); return (isConnected() && devInfo.hdwRunState != HDW_STATE_BOOTLOADER) ? comManagerSendRaw(port, data, length) : -1; }
-    /** @brief Sends a DID_* data set to the device (a "set data" request). @return bytes sent, or -1 if not connected or the device is in the bootloader. */
+    /** @brief Sends a DID_* data set to the device (a "set data" request). @return 0 on success, -1 on failure (including not connected, or the device is in the bootloader). */
     int SendData(eDataIDs dataId, const void* data, uint32_t length, uint32_t offset = 0) { std::lock_guard<std::recursive_mutex> lock(portMutex); return (isConnected() && devInfo.hdwRunState != HDW_STATE_BOOTLOADER) ? comManagerSendData(port, data, dataId, length, offset) : -1; }
     /**
      * @brief Requests the device broadcast (or fetch once, if period is 0) the given DID. No-op if not connected or the device is in the bootloader.
@@ -634,18 +637,22 @@ public:
     // Convenience Functions
 
     /**
-     * Requests that this device broadcast the requested DID are the specified period
+     * Requests that this device broadcast the requested DID at the specified period
      * @param dataId the DID to be broadcast at periodic intervals
-     * @param periodMultiple the period multiple (NOT a frequency). If 0 (default), this will request a one-shot, also effectively stopping any existing broadcasts
-     * @return true if the request was successfully sent, otherwise false (ie, port invalid, invalid device, etc)
+     * @param periodMultiple the period multiple (NOT a frequency). If 0 (default), this will request a one-shot. If negative, any existing broadcast of dataId is stopped instead
+     * @return true if the request was successfully sent, otherwise false (ie, port invalid, invalid device, etc).
+     *    The request is silently not sent, though true is still returned, if the port is not open or the device is in the bootloader
      */
     bool BroadcastBinaryData(uint32_t dataId, int periodMultiple = 0);
 
-    /** @brief Sends a raw NMEA sentence to the device. @return bytes sent, or a negative PORT_ERROR__* on failure. */
+    /**
+     * @brief Sends a raw NMEA sentence to the device, adding the '$' prefix and checksum footer if missing.
+     * @return 0 on success (NOT a byte count), -1 on failure (including an empty or oversized message).
+     */
     int SendNmea(const std::string& nmeaMsg);
-    /** @brief Sends the NMEA "query device info" command. @return bytes sent, or a negative PORT_ERROR__* on failure. */
+    /** @brief Sends the NMEA "query device info" command. @return 0 on success, -1 on failure. */
     int QueryDeviceInfo() { return SendRaw(NMEA_CMD_QUERY_DEVICE_INFO, NMEA_CMD_SIZE); }
-    /** @brief Sends the NMEA "save persistent messages to flash" command. @return bytes sent, or a negative PORT_ERROR__* on failure. */
+    /** @brief Sends the NMEA "save persistent messages to flash" command. @return 0 on success, -1 on failure. */
     int SavePersistent() { return SendRaw(NMEA_CMD_SAVE_PERSISTENT_MESSAGES_TO_FLASH, NMEA_CMD_SIZE); }
 
     [[deprecated("Use ISDevice::softwareReset() instead")]]
@@ -653,12 +660,17 @@ public:
 
     /** @brief Configures which message types are logged/reported for a given target and port mask, above the given priority level. @return bytes sent, or a negative PORT_ERROR__* on failure. */
     int SetEventFilter(int target, uint32_t msgTypeIdMask, uint8_t portMask, int8_t priorityLevel);
-    /** @brief Sends a system command (system_command_t) to the device. @return bytes sent, or a negative PORT_ERROR__* on failure. */
+    /** @brief Sends a system command (system_command_t) to the device. @return 0 on success, -1 on failure. */
     int SetSysCmd(const uint32_t command);
-    /** @brief Sends the NMEA "stop all broadcasts" command, either for the current port or all ports. @return bytes sent, or a negative PORT_ERROR__* on failure. */
+    /** @brief Sends the NMEA "stop all broadcasts" command, either for the current port or all ports. @return 0 on success, -1 on failure. */
     int StopBroadcasts(bool allPorts = false) { return SendRaw((allPorts ? NMEA_CMD_STOP_ALL_BROADCASTS_ALL_PORTS : NMEA_CMD_STOP_ALL_BROADCASTS_CUR_PORT), NMEA_CMD_SIZE); }
 
-    /** @brief Checks whether this device has one or more IMX flash-config writes still pending completion. @param ageSinceLastPendingWrite populated with the age (ms) of the oldest pending write. @return true if a write is pending. */
+    /**
+     * @brief Checks whether this device has one or more IMX flash-config writes still pending completion.
+     * @param ageSinceLastPendingWrite reserved for future use; currently NOT populated or read.
+     * @return true if a write is pending (HDW_STATUS_FLASH_WRITE_PENDING is set) or no hardware status has been received yet (hdwStatus == 0);
+     *    false if the port is not open or no write is pending.
+     */
     bool hasPendingImxFlashWrites(uint32_t& ageSinceLastPendingWrite);
     /** @brief Blocks (calling step() internally) until all pending IMX flash writes complete or timeoutMs elapses. @return true if all pending writes completed before the timeout. */
     bool waitForImxFlashWrite(uint32_t timeoutMs);
@@ -724,7 +736,7 @@ public:
     /**
      * @brief IMX/GPX Flash Configuration Synchronization
      *
-     * The InertialSense class maintains synchronization between the host's local flash
+     * The ISDevice class maintains synchronization between the host's local flash
      * configuration and the configuration stored on the connected IMX or GPX device.
      *
      * Key Concepts:
@@ -742,7 +754,7 @@ public:
      * - Uploads are initiated via SetImxFlashConfig() / SetGpxFlashConfig(), which:
      *      - Compute and send only the changed regions of the configuration.
      *      - Update tracking variables (upload time, expected checksum).
-     * - The Update() function drives both synchronization and upload completion.
+     * - The step() function drives both synchronization and upload completion.
      *
      * Validation:
      * - ImxFlashConfigSynced() / GpxFlashConfigSynced() return true if:
@@ -760,20 +772,23 @@ public:
      * @param flashCfg_ a reference to a nvm_flash_cfg_t (IMX) or gpx_flash_cfg_t (GPX) struct to be populated
      * @param timeout the maximum time (ms) to wait for the flash config to be received/synchronized, if not already available
      * @returns true if the flashCfg has been synchronized with the device (and can thus be trusted), otherwise false.
+     *     flashCfg_ is populated whenever the device is connected, even if false is returned (the copy is then unverified);
+     *     it is left unchanged if the device is not connected.
      */
     bool ImxFlashConfig(nvm_flash_cfg_t& flashCfg_, uint32_t timeout = 2500);
     /** @copydoc ImxFlashConfig */
     bool GpxFlashConfig(gpx_flash_cfg_t& flashCfg_, uint32_t timeout = 2500);
 
     /**
-     * Uploads the provided flashCfg to the remove device, but makes NO checks that it was successfully synchronized.
+     * Uploads the provided flashCfg to the remote device, but makes NO checks that it was successfully synchronized.
      * This method attempt to "intelligently" upload only the portions of the flashCfg that has actually changed, reducing
      * traffic and minimizing the risk of a sync-failure due to elements which maybe programmatically changed, however it
      * may make multiple sends, if the new and previous configurations have non-contiguous modifications.
      * Use WaitForImxFlashCfgSynced() or SetImxFlashCfgAndConfirm() to actually confirm that the new config was applied to the
      * device correctly.
      * @param flashCfg_ the new flash_config to upload
-     * @return true if the ANY of the changes failed to send to the remove device.
+     * @return true if all of the changes (or no changes, if the config was unchanged) were sent to the remote device, false
+     *    if ANY of the changes failed to send.
      */
     bool SetImxFlashConfig(nvm_flash_cfg_t& flashCfg_);
     /** @copydoc SetImxFlashConfig */

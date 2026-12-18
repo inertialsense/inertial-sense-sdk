@@ -24,20 +24,19 @@
 const ISDevice ISDevice::invalidRef;
 
 /**
- * General Purpose IS-binary protocol handler for the InertialSense class.
- * This is called anytime ISB packets are received by any of the underlying ports
- * which are managed by the InertialSense and CommManager classes.  Eventually
- * this should be moved into the ISDevice class, where devices of different types
- * can handle their data independently. There could be a hybrid approach here
- * where this function would (should?) locate the ISDevice by its port, and then
- * redirect to the ISDevice specific callback.
+ * General Purpose IS-binary protocol handler for the ISDevice class.
+ * This is called anytime ISB packets are received by this device's port.  It redirects the data to
+ * the ISDevice specific callback, onIsbDataHandler().
+ * @param ctx The ISDevice which registered this handler
  * @param data The data which was parsed and is ready to be consumed
- * @param port The port which the data was received from
+ * @param port The port which the data was received from; the data is ignored if it is not this device's port
  * @return 0 if this data packet WILL NOT BE processed again by other handlers;
  *   any other value indicates that the packet MAY BE processed by other handlers.
  *   No guarantee is given that other handlers will process this packet if the
  *   return value is non-zero, but IS GUARANTEED that this packet WILL NOT BE
  *   further processed if a zero-value is returned.  Effectively, 0 = End-of-line.
+ *   This is the result of onIsbDataHandler(), which returns 0 for an invalid (empty) packet and 1 otherwise;
+ *   or -1 if ctx is null or port is not this device's port.
  */
 int ISDevice::processIsbMsgs(void* ctx, p_data_t* data, port_handle_t port)
 {
@@ -606,7 +605,8 @@ bool ISDevice::validate(uint32_t timeout) {
 }
 
 /**
- * Non-blocking, internal(ish) method to validate a device.  Will be called repeatedly from step() as long as "isValidating" is true.
+ * Non-blocking, internal(ish) method to validate a device.  Called repeatedly from step() until the device's
+ * info has been confirmed (see hasConfirmedDeviceInfo()), unless validation is disabled (see disableValidation()).
  * @param timeout the maximum number of milliseconds that must pass without a validating response from the device, before giving up.
  * @return ASYNC_STATE__FAILURE if there is no connection to validate over -- distinct from a timeout,
  *              since nothing was asked and retrying is pointless until the port is reopened,
@@ -906,10 +906,11 @@ void ISDevice::registerWithLogger(cISLogger *logger) {
 }
 
 /**
- * Requests that this device broadcast the requested DID are the specified period
+ * Requests that this device broadcast the requested DID at the specified period
  * @param dataId the DID to be broadcast at periodic intervals
- * @param periodMultiple the period multiple (NOT a frequency). If 0, this will request a one-shot, also effectively stopping any existing broadcasts
- * @return true if the request was successfully sent, otherwise false (ie, port invalid, invalid device, etc)
+ * @param periodMultiple the period multiple (NOT a frequency). If 0, this will request a one-shot. If negative, any existing broadcast of dataId is stopped instead
+ * @return true if the request was successfully sent, otherwise false (ie, port invalid, invalid device, etc).
+ *    The request is silently not sent, though true is still returned, if the port is not open or the device is in the bootloader
  */
 bool ISDevice::BroadcastBinaryData(uint32_t dataId, int periodMultiple)
 {
@@ -935,7 +936,7 @@ bool ISDevice::BroadcastBinaryData(uint32_t dataId, int periodMultiple)
  * Issues the specified SYS_CMD to the device. Note that this does not confirm or validate whether the requested command
  * was received and processed, only that the command was successfully sent.
  * @param command the command to issue
- * @return 0 on success, -1 on failure
+ * @return 0 on success (NOT a byte count), -1 on failure
  */
 int ISDevice::SetSysCmd(const uint32_t command) {
     std::lock_guard<std::recursive_mutex> lock(portMutex);
@@ -950,8 +951,8 @@ int ISDevice::SetSysCmd(const uint32_t command) {
 /**
  * Send the specified string as a NMEA sentence.  This function will insert the prefix and calculate the checksum if they
  * are not already provided.
- * @param nmeaMsg
- * @return 0 on success, -1 on failure
+ * @param nmeaMsg the NMEA sentence to send, with or without the leading '$' and trailing "*XX" checksum
+ * @return 0 on success (NOT the number of bytes sent), -1 on failure (including an empty or oversized message)
  */
 int ISDevice::SendNmea(const std::string& nmeaMsg)
 {
@@ -966,7 +967,7 @@ int ISDevice::SendNmea(const std::string& nmeaMsg)
     memcpy(&buf[n], nmeaMsg.c_str(), nmeaMsg.size());
     n += static_cast<int>(nmeaMsg.size());
     nmea_sprint_footer(reinterpret_cast<char *>(buf), sizeof(buf), n);
-    return SendRaw(buf, n);  // TODO instead?? (SendRaw(buf, n) >= PORT_ERROR__NONE ? 0 : -1);
+    return SendRaw(buf, n);  // comManagerSendRaw() already normalizes to 0 on success, -1 on failure
 }
 
 
@@ -1112,12 +1113,15 @@ void ISDevice::UpdateFlashConfigChecksum(nvm_flash_cfg_t &flashCfg_)
 }
 
 /**
- * Populates the passed reference to a nvm_flash_cfg_t struct with the contents of this device's last known flash config
- * @param flashCfg a struct which will be populated with a copy of the current flash configuration for this device
- * @param timeout if > 0 will block for timeout milliseconds, attempting to synchronize the flash config. If == 0, returns
- *    the current flashConfig value is memory, and does not attempt to synchronize (though it have have been previously).
- * @return true if flashCfg was populated, and the flash checksum matches the remote device's checksum (they are synchronized).
- *    False indicates that the resulting flash config cannot be trusted due to mismatched synchronization checksum or
+ * Populates the passed reference to a nvm_flash_cfg_t struct with the contents of this device's last known IMX flash config.
+ * @param flashCfg_ a struct which will be populated with a copy of the current flash configuration for this device.
+ *    It is left unchanged if the device is not connected; otherwise it is always written, even when the return value is false.
+ * @param timeout if > 0 will block for up to timeout milliseconds, requesting and waiting for the device's flash config
+ *    to synchronize. If == 0, returns the value currently in memory and does not attempt to synchronize (though it may
+ *    have been synchronized previously).
+ * @return true if the device is connected and the local flash config is synchronized, meaning its checksum is valid
+ *    and matches the checksum reported by the remote device. False if the device is not connected, or if the copy
+ *    cannot be trusted because the checksum is invalid or does not match the remote device's.
  */
 bool ISDevice::ImxFlashConfig(nvm_flash_cfg_t& flashCfg_, uint32_t timeout)
 {
@@ -1139,6 +1143,18 @@ bool ISDevice::ImxFlashConfig(nvm_flash_cfg_t& flashCfg_, uint32_t timeout)
     return ValidFlashCfgCksum(imxFlashCfg.checksum) && (sysParams.flashCfgChecksum == imxFlashCfg.checksum);
 }
 
+/**
+ * Populates the passed reference to a gpx_flash_cfg_t struct with the contents of this device's last known GPX flash config.
+ * Unlike ImxFlashConfig(), this also requires the device to be running its application (HDW_STATE_APP), and a synchronization
+ * wait does not force a fresh request from the device.
+ * @param flashCfg_ a struct which will be populated with a copy of the current GPX flash configuration for this device.
+ *    It is left unchanged if the device is not connected or is not in the application state; otherwise it is always
+ *    written, even when the return value is false.
+ * @param timeout if > 0 will block for up to timeout milliseconds waiting for the flash config to synchronize.
+ *    If == 0, returns the value currently in memory and does not attempt to synchronize.
+ * @return true if the device is connected, running its application, and the local flash config is synchronized, meaning its
+ *    checksum is valid and matches the checksum reported by the remote device. False otherwise.
+ */
 bool ISDevice::GpxFlashConfig(gpx_flash_cfg_t& flashCfg_, uint32_t timeout)
 {
     std::lock_guard<std::recursive_mutex> lock(portMutex);
@@ -1160,14 +1176,15 @@ bool ISDevice::GpxFlashConfig(gpx_flash_cfg_t& flashCfg_, uint32_t timeout)
 }
 
 /**
- * This uploads the provided flashCfg to the remove device, but makes no checks that it was successfully synchronized.
+ * This uploads the provided flashCfg to the remote device, but makes no checks that it was successfully synchronized.
  * This method attempt to "intelligently" upload only the portions of the flashCfg that has actually changed, reducing
  * traffic and minimizing the risk of a sync-failure due to elements which maybe programmatically changed, however it
  * may make multiple sends, if the new and previous configurations have non-contiguous modifications.
  * Use WaitForImxFlashCfgSynced() or SetImxFlashCfgAndConfirm() to actually confirm that the new config was applied to the
  * device correctly.
- * @param flashCfg_ the new flash_config to upload
- * @return true if the ANY of the changes failed to send to the remove device.
+ * @param flashCfg the new flash_config to upload
+ * @return true if all of the changes (or no changes, if the config was unchanged) were sent to the remote device, false
+ *    if ANY of the changes failed to send.
  */
 bool ISDevice::SetImxFlashConfig(nvm_flash_cfg_t& flashCfg) {
     std::lock_guard<std::recursive_mutex> lock(portMutex);
@@ -1406,7 +1423,10 @@ bool ISDevice::WaitForGpxFlashCfgSynced(bool forceSync, uint32_t timeout)
 }
 
 /**
- * @return true if there are "PENDING FLASH WRITES" waiting to clear, or no response from device.
+ * Checks whether this device has one or more IMX flash-config writes still pending completion.
+ * @param ageSinceLastPendingWrite reserved for future use (the age, in ms, of the oldest pending write); currently NOT populated or read.
+ * @return true if there are "PENDING FLASH WRITES" waiting to clear, or if no hardware status has been received from the device yet (hdwStatus == 0).
+ *         false if the port is not open, or no write is pending.
  */
 bool ISDevice::hasPendingImxFlashWrites(uint32_t& ageSinceLastPendingWrite) {
     std::lock_guard<std::recursive_mutex> lock(portMutex);
@@ -1984,7 +2004,18 @@ int ISDevice::onIsbAckHandler(p_ack_t* ack, unsigned char packetIdentifier, port
     return 1;   // allow others to continue to process this message
 }
 
-// return 0 on success, -1 on failure
+/**
+ * ISComm NMEA message callback for this device. Updates the last-received timestamp for NMEA (see markRxTs())
+ * and, on an INFO sentence, updates the device's identity. The sentence is parsed into a dev_info_t, and by hardware type:
+ *  - IMX: replaces devInfo and marks the device info confirmed.
+ *  - GPX: also populates gpxDevInfo; replaces devInfo (and marks it confirmed) only if no hardware type is known yet or
+ *    devInfo is already a GPX.
+ * hdwId is then recomputed from devInfo. All other NMEA sentences are ignored.
+ * @param msg the raw NMEA sentence
+ * @param msgSize the length of msg, in bytes
+ * @param port the port the sentence was received on
+ * @return always 1, to allow other registered handlers to continue processing this message
+ */
 int ISDevice::onNmeaHandler(const unsigned char* msg, int msgSize, port_handle_t port) {
     std::lock_guard<std::recursive_mutex> lock(portMutex);
 
