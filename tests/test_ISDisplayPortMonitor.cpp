@@ -60,6 +60,7 @@ TEST(ISDisplayPortMonitor, RoundingCarriesIntoTheNextDigit) {  // Rounding up ca
 }
 
 TEST(ISDisplayPortMonitor, NonzeroNeverShowsZero) {
+    // The smallest nonzero count (1 byte) already rounds to 0.001, so these cases do not reach the 0.001 floor in FormatKibiBytes(); that floor is a safety net for fractional counters.
     EXPECT_EQ(kib(1), "0.001");
     EXPECT_EQ(kib(2), "0.002");
 }

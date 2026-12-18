@@ -2405,7 +2405,8 @@ int cInertialSenseDisplay::FormatKibiBytes(uint32_t bytes, char* str, size_t str
         if (len > 0 && str[len - 1] == '.') str[--len] = '\0';
     }
 
-    if (bytes != 0 && strcmp(str, "0") == 0) len = snprintf(str, strSize, "0.001");  // any traffic at all must be visible
+    // Safety net: any traffic at all must be visible. Not reachable with whole-byte counts (1 byte already rounds to 0.001), so it only matters if the counters ever become fractional or scaled.
+    if (bytes != 0 && strcmp(str, "0") == 0) len = snprintf(str, strSize, "0.001");
 
     return len;
 }
