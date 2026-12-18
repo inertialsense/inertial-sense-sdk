@@ -347,14 +347,14 @@ static void display_server_client_status(bool showMessageSummary=false, bool ref
                 cout << "Base " << g_correctionOutput->getListenIpAddress() << ":" << g_correctionOutput->getListenIpPort()
                      << "  conns: " << numClients
                      << "  Tx: " << fixed << setprecision(1) << serverKBps << " KB/s, "
-                     << (long long)(correctionStats.rxBytes / 1024.0) << " KB" << endl;
+                     << (long long)(correctionStats.rxBytes / 1024.0) << " KiB" << endl;
             }
             else if (g_correctionInput)
             {
                 port_handle_t srcPort = g_correctionInput->getSourcePort();
                 cout << "Rover [" << portName(srcPort) << (!portIsOpened(srcPort) ? " (Closed)" : "") << "]"
                      << "  Rx: " << fixed << setprecision(1) << serverKBps << " KB/s, "
-                     << (long long)(correctionStats.rxBytes / 1024.0) << " KB" << endl;
+                     << (long long)(correctionStats.rxBytes / 1024.0) << " KiB" << endl;
             }
         }
         return;
@@ -373,7 +373,7 @@ static void display_server_client_status(bool showMessageSummary=false, bool ref
             outstream << "Corrections Input: [" << portName(srcPort) << (!portIsOpened(srcPort) ? " (Closed)" : "") << "]     Rx: ";
         }
 
-        outstream << fixed << setw(3) << setprecision(1) << serverKBps << " KB/s, " << (long long)(correctionStats.rxBytes / 1024.0) << " Kbytes    \n";
+        outstream << fixed << setw(3) << setprecision(1) << serverKBps << " KB/s, " << (long long)(correctionStats.rxBytes / 1024.0) << " KiB    \n";
 
         if (g_correctionOutput)
         {   // Server
