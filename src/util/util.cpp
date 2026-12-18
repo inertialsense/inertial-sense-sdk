@@ -1475,6 +1475,7 @@ const char* utils::platformTypeName(uint8_t platformType) {
         case PLATFORM_CFG_TYPE_BRK_GPX:             return "BRK-GPX";
         case PLATFORM_CFG_TYPE_BRK_2_X20:           return "BRK-X20";
         case PLATFORM_CFG_TYPE_BRK_2_SG5:           return "BRK-SG5";
+        case PLATFORM_CFG_TYPE_BRK_2_OEM7:          return "BRK-OEM7";
         case PLATFORM_CFG_TYPE_RUG4_X20:            return "RUG4-X20";
         case PLATFORM_CFG_TYPE_RUG4_SG5:            return "RUG4-SG5";
         case PLATFORM_CFG_TYPE_RUG4_GPX:            return "RUG4-GPX";
@@ -1492,7 +1493,7 @@ const char* utils::platformTypeName(uint8_t platformType) {
         case PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA:   return "TBED2-G1-LAMBDA";
         case PLATFORM_CFG_TYPE_TBED2_G2_W_LAMBDA:   return "TBED2-G2-LAMBDA";
         case PLATFORM_CFG_TYPE_IG2_1:               return "IG2.1";
-        default:                                    return nullptr;   // includes 4, an unassigned gap
+        default:                                    return nullptr;
     }
 }
 

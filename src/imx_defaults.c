@@ -1,3 +1,17 @@
+/**
+ * @file imx_defaults.c
+ * @brief The IMX's platform-config rules: which GNSS receivers, ports and PPS pins each carrier board uses.
+ *
+ * A platform type names the carrier board an IMX is mounted on, and with it the wiring the IMX cannot discover
+ * for itself: the serial port and receiver type of each GNSS index, the PPS input of each, and on the rugged
+ * boards the I/O-expander preset. imxPlatformConfigToFlashCfgIoConfig() turns a platformConfig into the
+ * ioConfig and ioConfig2 bits that DID_FLASH_CONFIG carries. The firmware applies it when the platform type
+ * changes or is read from manufacturing OTP, and host tools apply it to preview or check a configuration.
+ *
+ * @author Walt Johnson on 2024-07-11
+ * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 #include "imx_defaults.h"
 
 // Return 0 if not valid.  Zero is not a valid platform type.
@@ -289,6 +303,15 @@ void imxPlatformConfigToFlashCfgIoConfig(uint32_t *ioConfig, uint8_t *ioConfig2,
         SET_IO_CFG_GNSS2_SOURCE(*ioConfig, IO_CONFIG_GNSS_SOURCE_SER0);
         SET_IO_CFG_GNSS1_TYPE(*ioConfig, IO_CONFIG_GNSS_TYPE_SEPTENTRIO);
         SET_IO_CFG_GNSS2_TYPE(*ioConfig, IO_CONFIG_GNSS_TYPE_SEPTENTRIO);
+        break;
+
+    case PLATFORM_CFG_TYPE_BRK_2_OEM7:
+        // OEM7 BRK (NovAtel OEM7720): GNSS1 on Ser0 (receiver COM2) carries the solution, commands and incoming
+        // corrections. GNSS2 on Ser2 (receiver COM3) is the same receiver's RTCM3 base output port, not a second receiver.
+        SET_IO_CFG_GNSS1_SOURCE(*ioConfig, IO_CONFIG_GNSS_SOURCE_SER0);
+        SET_IO_CFG_GNSS2_SOURCE(*ioConfig, IO_CONFIG_GNSS_SOURCE_SER2);
+        SET_IO_CFG_GNSS1_TYPE(*ioConfig, IO_CONFIG_GNSS_TYPE_NOVATEL);
+        SET_IO_CFG_GNSS2_TYPE(*ioConfig, IO_CONFIG_GNSS_TYPE_NOVATEL);
         break;
 
     case PLATFORM_CFG_TYPE_LAMBDA_G1:
