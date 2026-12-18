@@ -529,6 +529,7 @@ public:
     // (SDK_UNIT_TEST); absent from the shipped SDK -- adds no member, so it does not affect the
     // class layout the prebuilt library was compiled against.
     friend class FwUpdateIsDoneTest;
+    friend class FwUpdateExpectedVersionTest;
 #endif
 
 private:
@@ -572,6 +573,14 @@ private:
     update_policy_e defaultPolicy = UPDATE_POLICY_DEFAULT;  //!< updater-wide default policy
     std::map<fwUpdate::target_t, bool> targetUploadPerformed; //!< tracks whether any upload actually occurred for each target
 
+    /** The firmware version a target is expected to report once an image has been uploaded to it. */
+    struct expected_version_t {
+        dev_info_t info;  //!< the image's version
+        uint16_t fields;  //!< the DV_BIT_ fields of info that were parsed from the image, and are compared
+    };
+    std::map<fwUpdate::target_t, expected_version_t> expectedVersions;  //!< versions each target must report after an upload, until it has been checked
+    dev_info_t uploadImageInfo = {};                                    //!< the version of the image being uploaded
+    uint16_t uploadImageFields = 0;                                     //!< the DV_BIT_ fields of uploadImageInfo parsed from the image, or 0 if it has no version
 
     /** =========================================================== **/
     /** the rest of these are generally command specific variables  **/
@@ -718,7 +727,7 @@ private:
     dev_info_t remoteDevInfo = {};
     fwUpdate::target_t remoteDevInfoTargetId = fwUpdate::TARGET_UNKNOWN;   //!< this is the target id of the responding device's version Info
 
-
+    /** Resets the state of an update run, including the versions expected from targets, so the next package starts clean. */
     void initialize();
 
     /**
