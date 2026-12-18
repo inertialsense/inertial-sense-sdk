@@ -3550,12 +3550,13 @@ enum ePlatformConfig
     PLATFORM_CFG_TYPE_IG1_G1                                                        = (int)14,  //!< IG-1.1 and later:    PPS1 on G15 (pin 20)
     PLATFORM_CFG_TYPE_IG1_G2                                                        = (int)15,  //!< IG-1.1 and later:    PPS1 on G15 (pin 20)
     PLATFORM_CFG_TYPE_IG2                                                           = (int)16,  //!< IG-2:                PPS1 on G15 (pin 20)
-    PLATFORM_CFG_TYPE_LAMBDA_G1                                                     = (int)17,  //!< Enable UBX output on Lambda for testbed
+    PLATFORM_CFG_TYPE_LAMBDA_G1                                                     = (int)17,  //!< Enable UBX output on Lambda for testbed and BridgeBoard v1.3 and prior
     PLATFORM_CFG_TYPE_LAMBDA_G2                                                     = (int)18,  //!< Enable UBX output on Lambda for testbed
     PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA                                             = (int)19,  //!< Enable UBX input from Lambda
     PLATFORM_CFG_TYPE_TBED2_G2_W_LAMBDA                                             = (int)20,  //!< Enable UBX input from Lambda
     PLATFORM_CFG_TYPE_IG2_1                                                         = (int)21,  //!< IG-2.1 and later:    PPS1 on G15 (pin 20), PPS2 on G13 (pin 14)
-    PLATFORM_CFG_TYPE_COUNT                                                         = (int)22,  //!< Number of defined platform/carrier-board types
+    PLATFORM_CFG_TYPE_BRIDGE_BOARD                                                  = (int)22,  //!< Bridge board v1.4 and later:         Reference IMU on Ser0, ISB ref IMU output on Ser1
+    PLATFORM_CFG_TYPE_COUNT                                                         = (int)23,  //!< Number of defined platform/carrier-board types
 
     // Presets
     PLATFORM_CFG_PRESET_MASK                                                        = (int)0x0000FF00,  //!< Mask for carrier-specific preset selector field
