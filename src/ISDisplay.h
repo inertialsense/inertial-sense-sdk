@@ -17,7 +17,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
  *        statistics, and drives an interactive terminal UI for viewing/editing a data set.
  *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_DISPLAY_H
@@ -451,6 +451,8 @@ public:
      * @return a formatted, human-readable string describing portMon
      */
     std::string DataToStringPortMonitor(const port_monitor_t &portMon, const p_data_hdr_t& hdr);
+
+    static int FormatKibiBytes(uint32_t bytes, char* str, size_t strSize);  // documented at its definition in ISDisplay.cpp
 
     /**
      * @param event the device event data set to format
