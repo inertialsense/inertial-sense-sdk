@@ -1,6 +1,6 @@
 /**
  * @file test_ISDFUFirmwareUpdater.cpp
- * @brief Unit tests for the DFU updater's read-protection (RDP) decision logic, error-name lookup and USB reset spacing.
+ * @brief Unit tests for the DFU updater's read-protection (RDP) decision logic, error-name lookup, USB reset spacing and handling of libusb failures.
  *
  * The USB DFU transfer itself requires hardware and is covered by a hardware-in-the-loop test. These tests exercise the
  * pure, hardware-independent decision logic that gates the pre-flight RDP check and the post-write verification error
@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include "ISDFUFirmwareUpdater.h"
+#include "libusb_failure_injection.h"
 #include "DfuResetThrottle.h"
 
 #include <algorithm>
@@ -116,6 +117,46 @@ TEST(ISDFUFirmwareUpdater_Finalize, LibusbErrorName_NamesDistinctCodes) {
 TEST(ISDFUFirmwareUpdater_LibUsbInit, GetNumDevices_BeforeInit_ReturnsZeroInsteadOfCrashing) {
     EXPECT_EQ(0, ISDFUFirmwareUpdater::getNumDevices());
     EXPECT_EQ(0, ISDFUFirmwareUpdater::getNumDevices(0x1234, 0x5678));
+}
+
+// --- libusb failures injected through libusbApi() ---------------------------------------------------
+//
+// libusb_init() failing leaves no default context, and libusb_get_device_list() failing returns a negative error code that, stored in a
+// size_t, is a loop bound of about 2^64. These tests inject both. Each ends by failing initLibUSB(), which puts libUsbAvailable back to
+// its default of false whatever the test did to it.
+
+TEST(ISDFUFirmwareUpdater, GetAvailableDevices_LibusbInitFails_ReturnsEmpty) {
+    ScopedLibusbFailure failure(LIBUSB_ERROR_OTHER, 0);
+    ISDFUFirmwareUpdater::initLibUSB();
+
+    std::vector<DFUDevice*> devices;
+    EXPECT_EQ(0u, ISDFUFirmwareUpdater::getAvailableDevices(devices));
+    EXPECT_TRUE(devices.empty());
+    EXPECT_EQ(0, failure.listCalls()) << "devices were enumerated through a libusb context that failed to initialise";
+}
+
+TEST(ISDFUFirmwareUpdater, GetAvailableDevices_LibusbGetDeviceListError_ReturnsEmpty) {
+    ScopedLibusbFailure failure(LIBUSB_SUCCESS, LIBUSB_ERROR_NO_MEM);
+    ISDFUFirmwareUpdater::initLibUSB();
+
+    std::vector<DFUDevice*> devices;
+    EXPECT_EQ(0u, ISDFUFirmwareUpdater::getAvailableDevices(devices));
+    EXPECT_TRUE(devices.empty());
+    EXPECT_EQ(1, failure.listCalls());
+
+    failure.setInitResult(LIBUSB_ERROR_OTHER);
+    ISDFUFirmwareUpdater::initLibUSB();
+}
+
+TEST(ISDFUFirmwareUpdater, GetNumDevices_LibusbGetDeviceListError_ReturnsZero) {
+    ScopedLibusbFailure failure(LIBUSB_SUCCESS, LIBUSB_ERROR_NO_MEM);
+    ISDFUFirmwareUpdater::initLibUSB();
+
+    EXPECT_EQ(0, ISDFUFirmwareUpdater::getNumDevices());
+    EXPECT_EQ(1, failure.listCalls());
+
+    failure.setInitResult(LIBUSB_ERROR_OTHER);
+    ISDFUFirmwareUpdater::initLibUSB();
 }
 
 // --- DfuUsbResetGate: resets across threads stay spaced, even when one runs long ---
