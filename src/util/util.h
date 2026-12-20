@@ -2,6 +2,9 @@
  * @file util.h
  * @brief General Utility functions. Most of these functions should be static, as we don't want/need a "Util" instance running around.
  *
+ * The utils namespace holds the helpers shared across the SDK: string formatting and parsing, hardware and serial-number
+ * names, UUIDs, time conversions, and the dev_info_t helpers that parse, format and compare firmware versions.
+ *
  * @author Kyle Mallory on 3/14/24.
  * @copyright Copyright (c) 2025-2026 Inertial Sense, Inc. All rights reserved.
  */
@@ -635,9 +638,9 @@ namespace utils {
      * build key) of two dev_info_t structs. Equivalent to compareFirmwareVersions(a, b, 0xFFFF).
      * @param a dev_info_t representing a particular firmware version
      * @param b dev_info_t representing a particular firmware version
-     * @return an integer representing the difference between a and b; 0 if both are equal, >0 if
-     *   a > b, and <0 if a < b. The magnitude reflects which components differ (each compared
-     *   component occupies its own bit range of the result) but is not itself a meaningful distance.
+     * @return 0 if a and b are equal, >0 if a > b, and <0 if a < b. The sign is decided by the most
+     *   significant component that differs (major, minor, patch, build, then date/time, build key and
+     *   build type). The magnitude only reflects which components differ, not a meaningful distance.
      */
     int64_t compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b);
 
@@ -647,9 +650,9 @@ namespace utils {
      * @param a      dev_info_t representing a particular firmware version
      * @param b      dev_info_t representing a particular firmware version
      * @param fields a bitmask of dev_info_fmt_e DV_BIT_ values selecting which components to compare
-     * @return an integer representing the difference between a and b; 0 if both are equal, >0 if
-     *   a > b, and <0 if a < b. The magnitude reflects which components differ (each compared
-     *   component occupies its own bit range of the result) but is not itself a meaningful distance.
+     * @return 0 if a and b are equal, >0 if a > b, and <0 if a < b. The sign is decided by the most
+     *   significant component that differs (major, minor, patch, build, then date/time, build key and
+     *   build type). The magnitude only reflects which components differ, not a meaningful distance.
      */
     int64_t compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b, uint16_t fields);
 

@@ -26,6 +26,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "ISBootloaderDFU.h"
 #include "DfuResetThrottle.h"
+#include "ISLibusbApi.h"
 #include "ihex.h"
 #include "ISUtilities.h"
 
@@ -85,6 +86,13 @@ is_operation_result cISBootloaderDFU::match_test(void* param)
     return IS_OP_ERROR;
 }
 
+/**
+ * Counts the DFU-mode USB devices that are connected, without opening them.
+ *
+ * Does nothing and reports none when another enumeration holds m_DFUmutex, when libusb cannot be initialised, or when libusb cannot
+ * list the devices.
+ * @return the number of DFU-mode devices found
+ */
 int cISBootloaderDFU::get_num_devices()
 {
     int present = 0;
@@ -98,11 +106,19 @@ int cISBootloaderDFU::get_num_devices()
 
     if (m_DFUmutex.try_lock())
     {
-        libusb_init(NULL);
+        if (libusbApi().init(NULL) != LIBUSB_SUCCESS) {
+            m_DFUmutex.unlock();
+            return 0;
+        }
 
-        size_t device_count = libusb_get_device_list(NULL, &device_list);
+        ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+        if (device_count < 0) {
+            libusb_exit(NULL);
+            m_DFUmutex.unlock();
+            return 0;
+        }
 
-        for (size_t i = 0; i < device_count; ++i) {
+        for (ssize_t i = 0; i < device_count; ++i) {
             dev = device_list[i];
 
             ret_libusb = libusb_get_device_descriptor(dev, &desc);
@@ -140,7 +156,7 @@ int cISBootloaderDFU::get_num_devices()
  * pass its location in skipLocations and it is passed over untouched.
  * @param list receives up to IS_DFU_LIST_LEN discovered DFU devices (list->present is set to the count found)
  * @param skipLocations if non-null, locations (see is_dfu_id::location) of devices to leave alone
- * @return IS_OP_OK always
+ * @return IS_OP_OK, or IS_OP_ERROR when libusb cannot list the devices, in which case list->present is 0
  */
 is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list, const std::set<uint32_t>* skipLocations)
 {
@@ -153,9 +169,10 @@ is_operation_result cISBootloaderDFU::list_devices(is_dfu_list* list, const std:
     struct libusb_config_descriptor* cfg;
     int ret_libusb;
 
-    size_t device_count = libusb_get_device_list(NULL, &device_list);
+    ssize_t device_count = libusbApi().getDeviceList(NULL, &device_list);
+    if (device_count < 0) return IS_OP_ERROR;
 
-    for (size_t i = 0; i < device_count; ++i) {
+    for (ssize_t i = 0; i < device_count; ++i) {
         dev = device_list[i];
 
         ret_libusb = libusb_get_device_descriptor(dev, &desc);

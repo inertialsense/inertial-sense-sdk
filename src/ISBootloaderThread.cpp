@@ -28,6 +28,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "TcpPortFactory.h"
 #include "PortFactory.h"
 #include "ISBootloaderDFU.h"
+#include "ISLibusbApi.h"
 #include "ISBootloaderAPP.h"
 #include "ISBootloaderISB.h"
 #include "ISBootloaderSAMBA.h"
@@ -73,6 +74,9 @@ vector<cISBootloaderThread::thread_libusb_t*> cISBootloaderThread::m_libusb_thre
  * It rescans the bus periodically. A device that already has a worker, identified by its serial number and by its
  * bus location, is not opened again, because identifying a device sends it DFU requests that would interleave with
  * its programming. The thread runs until the update sequence ends.
+ *
+ * When libusb cannot be initialized, as on a host with no USB bus, there is no DFU device to find and no libusb context to
+ * enumerate, so the thread records that in m_use_dfu and returns at once.
  * @param context unused
  */
 void cISBootloaderThread::mgmt_thread_libusb(void* context)
@@ -80,7 +84,11 @@ void cISBootloaderThread::mgmt_thread_libusb(void* context)
     (void)context;
 
     // Initialize libusb
-    m_use_dfu = libusb_init(NULL) == LIBUSB_SUCCESS;
+    m_use_dfu = libusbApi().init(NULL) == LIBUSB_SUCCESS;
+    if (!m_use_dfu) {
+        log_warn(IS_LOG_FWUPDATE, "DFU: libusb_init() failed -- DFU device discovery disabled");
+        return;
+    }
 
     is_dfu_list dfu_list;                       // List of libusb devices connected
 
