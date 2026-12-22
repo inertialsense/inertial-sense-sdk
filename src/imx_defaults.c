@@ -1,12 +1,11 @@
 /**
  * @file imx_defaults.c
- * @brief The IMX's platform-config rules: which GNSS receivers, ports and PPS pins each carrier board uses.
+ * @brief Platform-config helpers that derive the IMX flash-configuration defaults from the carrier-board type.
  *
- * A platform type names the carrier board an IMX is mounted on, and with it the wiring the IMX cannot discover
- * for itself: the serial port and receiver type of each GNSS index, the PPS input of each, and on the rugged
- * boards the I/O-expander preset. imxPlatformConfigToFlashCfgIoConfig() turns a platformConfig into the
- * ioConfig and ioConfig2 bits that DID_FLASH_CONFIG carries. The firmware applies it when the platform type
- * changes or is read from manufacturing OTP, and host tools apply it to preview or check a configuration.
+ * The carrier-board (platform) type in nvm_flash_cfg_t.platformConfig fixes how the IMX ports and pins are wired. These
+ * functions validate a platform configuration, apply the RUG-3 and RUG-4 presets, and translate the platform type into the
+ * GNSS receiver sources, receiver types and PPS pins in ioConfig and ioConfig2. Both the firmware and host tools use them,
+ * so a device and the tool configuring it agree on what each platform type implies.
  *
  * @author Walt Johnson on 2024-07-11
  * @copyright Copyright (c) 2024-2026 Inertial Sense, Inc. All rights reserved.
@@ -233,6 +232,7 @@ void imxPlatformConfigToFlashCfgIoConfig(uint32_t *ioConfig, uint8_t *ioConfig2,
     {
     default:    // No GPS 
     case PLATFORM_CFG_TYPE_NONE:
+    case PLATFORM_CFG_TYPE_BRIDGE_BOARD:    // Ser0 receives the reference IMU and Ser1 sends its output, so no port is left for GNSS
         SET_IO_CFG_GNSS1_SOURCE(*ioConfig, IO_CONFIG_GNSS_SOURCE_DISABLE);
         SET_IO_CFG_GNSS2_SOURCE(*ioConfig, IO_CONFIG_GNSS_SOURCE_DISABLE);
         SET_IO_CFG_GNSS1_TYPE(  *ioConfig, IO_CONFIG_GNSS_TYPE_NONE);
@@ -346,6 +346,7 @@ void imxPlatformConfigToFlashCfgIoConfig(uint32_t *ioConfig, uint8_t *ioConfig2,
         // Disabled
     case PLATFORM_CFG_TYPE_RUGn_G0:               
     case PLATFORM_CFG_TYPE_NONE:
+    case PLATFORM_CFG_TYPE_BRIDGE_BOARD:
         break;
         // G5
     case PLATFORM_CFG_TYPE_TBED3:

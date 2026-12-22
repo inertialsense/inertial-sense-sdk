@@ -55,10 +55,27 @@ TEST(platform_ioconfig, PlatformTypeNames) {
     EXPECT_STREQ("IG2",             utils::platformTypeName(PLATFORM_CFG_TYPE_IG2));
     EXPECT_STREQ("IG2.1",           utils::platformTypeName(PLATFORM_CFG_TYPE_IG2_1));
     EXPECT_STREQ("TBED2-G1-LAMBDA", utils::platformTypeName(PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA));
+    EXPECT_STREQ("BRIDGE-BOARD",    utils::platformTypeName(PLATFORM_CFG_TYPE_BRIDGE_BOARD));
 
     // Anything at or after COUNT is undefined.
     EXPECT_EQ(nullptr, utils::platformTypeName(PLATFORM_CFG_TYPE_COUNT));
     EXPECT_EQ(nullptr, utils::platformTypeName(42));
+}
+
+// The bridge board has no GNSS receiver: Ser0 receives the STIM320 reference IMU and Ser1 sends DID_REFERENCE_IMU. Its ioConfig must
+// disable both GNSS sources, receiver types and PPS inputs, or the IMX would configure a receiver on a port that carries reference IMU data.
+TEST(platform_ioconfig, BridgeBoardDisablesGnss) {
+    uint32_t io = IO_CONFIG_DEFAULT;
+    uint8_t io2 = 0xFF;
+    SET_IO_CFG_GNSS1_SOURCE(io, IO_CONFIG_GNSS_SOURCE_SER1);
+    SET_IO_CFG_GNSS2_SOURCE(io, IO_CONFIG_GNSS_SOURCE_SER2);
+    imxPlatformConfigToFlashCfgIoConfig(&io, &io2, PLATFORM_CFG_TYPE_BRIDGE_BOARD);
+    EXPECT_EQ(IO_CONFIG_GNSS1_SOURCE(io), (uint32_t)IO_CONFIG_GNSS_SOURCE_DISABLE);
+    EXPECT_EQ(IO_CONFIG_GNSS2_SOURCE(io), (uint32_t)IO_CONFIG_GNSS_SOURCE_DISABLE);
+    EXPECT_EQ(IO_CONFIG_GNSS1_TYPE(io), (uint32_t)IO_CONFIG_GNSS_TYPE_NONE);
+    EXPECT_EQ(IO_CONFIG_GNSS2_TYPE(io), (uint32_t)IO_CONFIG_GNSS_TYPE_NONE);
+    EXPECT_EQ(IO_CFG_GNSS1_PPS_SOURCE(io), (uint32_t)IO_CFG_GNSS1_PPS_SOURCE_DISABLED);
+    EXPECT_EQ(IO_CFG2_GNSS2_PPS_SOURCE(io2), (uint32_t)IO_CFG2_GNSS2_PPS_SOURCE_DISABLED);
 }
 
 TEST(platform_ioconfig, PlatformDescription) {
@@ -70,7 +87,7 @@ TEST(platform_ioconfig, PlatformDescription) {
 
     // An unrecognised type stays identifiable rather than being dropped.
     EXPECT_EQ("PT-42",     utils::platformDescription(42));
-    EXPECT_EQ("PT-22",     utils::platformDescription(PLATFORM_CFG_TYPE_COUNT));
+    EXPECT_EQ("PT-23",     utils::platformDescription(PLATFORM_CFG_TYPE_COUNT));
     EXPECT_EQ("BRK-OEM7",  utils::platformDescription(PLATFORM_CFG_TYPE_BRK_2_OEM7));
 
     // VERBOSE adds the preset id and the OTP write-protect.

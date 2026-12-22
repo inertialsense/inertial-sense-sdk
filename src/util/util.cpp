@@ -948,46 +948,46 @@ bool utils::devInfoVersionMatch(const dev_info_t &info1, const dev_info_t &info2
 }
 
 /**
- * A comparitor function which can be used by std::map<> to order a map in reverse order by dev_info_t (key)
+ * Compares the full firmware version (firmwareVer[0..3], build date/time, build key and build type) of
+ * two dev_info_t structs. Equivalent to compareFirmwareVersions(a, b, 0xFFFF).
  * @param a dev_info_t representing a particular firmware version
  * @param b dev_info_t representing a particular firmware version
- * @return returns an integer representing a different between A & B; 0 == both are equal, >0 indicates A > B,
- *   and <0 indicated A < B. The size of the value has meaning indicating the distance apart, with each
- *   compared component having a bit-place in the final value, however the value itself is insufficient to
- *   determine the specific differences between versions.
+ * @return 0 if a and b are equal, >0 if a > b, and <0 if a < b. Only the sign is a reliable ordering.
  */
 int64_t utils::compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b) {
     return compareFirmwareVersions(a, b, 0xFFFF);
 }
 
+namespace {
+/**
+ * Scores one component of a version comparison as its sign placed at a bit position.
+ * @param a the component value from the first version
+ * @param b the component value from the second version
+ * @param shift the bit position of this component in the combined result; each component must use a
+ *   higher position than the sum of all lower ones, so that the highest differing component decides the sign
+ * @return 0 if a == b, +(1 << shift) if a > b, and -(1 << shift) if a < b
+ */
+int64_t compareComponent(uint64_t a, uint64_t b, int shift) {
+    if (a == b) return 0;
+    return (a > b) ? ((int64_t)1 << shift) : -((int64_t)1 << shift);
+}
+}  // namespace
+
 int64_t utils::compareFirmwareVersions(const dev_info_t& a, const dev_info_t& b, uint16_t fields) {
     int64_t result = 0;
 
     if (fields & DV_BIT_FIRMWARE_VER) {
-        if (a.firmwareVer[0] != b.firmwareVer[0])
-            result |= ((int64_t)(a.firmwareVer[0] - b.firmwareVer[0]) & 0xFF) << 56;
-        if (a.firmwareVer[1] != b.firmwareVer[1])
-            result |= ((int64_t)(a.firmwareVer[1] - b.firmwareVer[1]) & 0xFF) << 48;
-        if (a.firmwareVer[2] != b.firmwareVer[2])
-            result |= ((int64_t)(a.firmwareVer[2] - b.firmwareVer[2]) & 0xFF) << 32;
-        if (a.firmwareVer[3] != b.firmwareVer[3])
-            result |= ((int64_t)(a.firmwareVer[3] > b.firmwareVer[3]) & 0xFF) << 24;
+        result += compareComponent(a.firmwareVer[0], b.firmwareVer[0], 56);
+        result += compareComponent(a.firmwareVer[1], b.firmwareVer[1], 48);
+        result += compareComponent(a.firmwareVer[2], b.firmwareVer[2], 32);
+        result += compareComponent(a.firmwareVer[3], b.firmwareVer[3], 24);
 
-        if (a.buildType && b.buildType && a.buildType != b.buildType)
-            result |= ((int64_t)(a.buildType - b.buildType) & 0xFF);
+        if (a.buildType && b.buildType) result += compareComponent(a.buildType, b.buildType, 0);
     }
 
-    if (fields & (DV_BIT_BUILD_DATE | DV_BIT_BUILD_TIME)) {
-        uint64_t aDateTime = intDateTimeFromDevInfo(a);
-        uint64_t bDateTime = intDateTimeFromDevInfo(b);
-        if (aDateTime != bDateTime)
-            result |= ((int64_t)(aDateTime - bDateTime) & 0xFF) << 16;
-    }
+    if (fields & (DV_BIT_BUILD_DATE | DV_BIT_BUILD_TIME)) result += compareComponent(intDateTimeFromDevInfo(a), intDateTimeFromDevInfo(b), 16);
 
-    if (fields & DV_BIT_BUILD_KEY) {
-        if (a.buildNumber != b.buildNumber)
-            result |= ((int64_t)(a.buildNumber - b.buildNumber) & 0xFF) << 8;
-    }
+    if (fields & DV_BIT_BUILD_KEY) result += compareComponent(a.buildNumber, b.buildNumber, 8);
 
     return result;
 }
@@ -1493,6 +1493,7 @@ const char* utils::platformTypeName(uint8_t platformType) {
         case PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA:   return "TBED2-G1-LAMBDA";
         case PLATFORM_CFG_TYPE_TBED2_G2_W_LAMBDA:   return "TBED2-G2-LAMBDA";
         case PLATFORM_CFG_TYPE_IG2_1:               return "IG2.1";
+        case PLATFORM_CFG_TYPE_BRIDGE_BOARD:        return "BRIDGE-BOARD";
         default:                                    return nullptr;
     }
 }
