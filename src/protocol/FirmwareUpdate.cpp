@@ -1,6 +1,15 @@
-//
-// Created by kylemallory on 7/26/23.
-//
+/**
+ * @file FirmwareUpdate.cpp
+ * @brief Implementation of the DID_FIRMWARE_UPDATE chunked-transfer state machines for the device and host sides.
+ *
+ * The device side (FirmwareUpdateDevice) receives the update request and the image chunks, tracks the transfer,
+ * and hands the image to the target through the virtual write and finish hooks. The host side (FirmwareUpdateHost)
+ * sends the request and the chunks and follows the device's reported state. The protocol has no per-chunk
+ * acknowledgement: the device reports its own state and the host acts on it.
+ *
+ * @author Kyle Mallory on 7/26/23.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include "FirmwareUpdate.h"
 
@@ -680,7 +689,10 @@ namespace fwUpdate {
                 session_status = fwUpdate_finishUpdate(session_target, session_image_slot, session_image_flags);
             }
 
-            if (session_status != fwUpdate::FINALIZING) {
+            // FINALIZING and IN_PROGRESS are the device's to resolve: it reports FINALIZING, or the verdict, from its own step
+            // once it knows. IN_PROGRESS means every chunk is in but the target has not yet accepted all of it. Any other
+            // status is final and is reported now.
+            if ((session_status != fwUpdate::FINALIZING) && (session_status != fwUpdate::IN_PROGRESS)) {
                 fwUpdate_sendDone(session_status, false, false);
             }
         }

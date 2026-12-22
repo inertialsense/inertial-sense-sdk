@@ -5,7 +5,7 @@
  *        implements the chunked-transfer state machine described in the comment block below.
  *
  * @author Kyle Mallory on 7/26/23.
- * @copyright Copyright (c) 2023 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 #ifndef IS_FIRMWAREUPDATE_H
@@ -701,7 +701,9 @@ namespace fwUpdate {
          * @param target_id the target_id
          * @param slot_id the image slot, if applicable (otherwise 0)
          * @param flags additional flags controlling finalization behavior
-         * @return an update_status_e indicating the continued state of the update process, or an error
+         * @return FINISHED if the update is complete, which is reported to the host at once; an error, which is also reported at once;
+         * FINALIZING if the target is still completing the update, or IN_PROGRESS if it has not yet accepted all of the data. For
+         * FINALIZING and IN_PROGRESS nothing is reported here, and the implementation reports FINALIZING, or its verdict, when it knows.
          */
         virtual update_status_e fwUpdate_finishUpdate(target_t target_id, int slot_id, int flags) = 0;
 
