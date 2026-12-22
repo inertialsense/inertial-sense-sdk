@@ -3700,6 +3700,22 @@ class logPlot:
         imus = imus[:imuCount]
         return (name, time, dt, imus)
 
+    def loadReferenceImu(self, device, accelSensor):
+        """Return (time, data) of DID_REFERENCE_IMU logged by a device, or (None, None) if it has none.
+
+        time is converted to GPS time the same way as loadIMU() converts the device's own IMU time, so the reference
+        overlays the device's IMU plots. data is the angular rate (rad/s, accelSensor=0) or acceleration (m/s^2,
+        accelSensor=1), in the frame in which the device reports it.
+        """
+        time = self.getData(device, DID_REFERENCE_IMU, 'time')
+        if np.size(time) == 0:
+            return (None, None)
+        I = self.getData(device, DID_REFERENCE_IMU, 'I')
+        data = np.array([s[accelSensor] for s in I])
+        if self.log.serials[device] != 'Ref INS':
+            time = getTimeFromGpsTow(time + self.getSysTimeToGpsTowOffset(device))
+        return (time, data)
+
     def imusRawPqrCombined(self, fig=None, axs=None):
         self.imuPQR(did=DID_IMUS_RAW, fig=fig, axs=axs, combineImus=True)
     def imusRawAccCombined(self, fig=None, axs=None):
@@ -3799,6 +3815,20 @@ class logPlot:
 
         if not 'ax' in locals():
             return
+
+        if self.showReference:
+            # Overlay DID_REFERENCE_IMU on every IMU column (the residual column, if shown, is left as is)
+            refLabeled = False
+            for d in self.active_devs:
+                (refImuTime, refImuPqr) = self.loadReferenceImu(d, accelSensor=0)
+                if refImuTime is None:
+                    continue
+                for i in range(3):
+                    for col in range(1 if (combineImus or plotResidual) else len(sensors)):
+                        label = 'DID_REFERENCE_IMU' if (i == 0 and not refLabeled) else None
+                        ax[i, col].plot(refImuTime, refImuPqr[:, i] * RAD2DEG, color='black', linestyle='dotted', label=label)
+                        if label:
+                            refLabeled = True
 
         for i in range((1 if combineImus else len(sensors))):
             self.legends_add(ax[0][i].legend(ncol=2))

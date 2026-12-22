@@ -329,7 +329,7 @@ class logInspectorInternal(LogInspectorWindow):
         self.addButton('GPX Test', self.TestGpx, layout=self.LayoutVTests, tooltip="Run GPX Test")
 
         self.showReference = QCheckBox("Reference", self)
-        self.showReference.setToolTip("Show reference and Sensor Valid lines on SComp v Temp plots")
+        self.showReference.setToolTip("Show reference and Sensor Valid lines on SComp v Temp plots, and DID_REFERENCE_IMU on the IMU Gyro and IMUs Gyro plots")
         self.showReference.setChecked(False)
         self.showReference.stateChanged.connect(self.changeShowReferenceCheckbox)
         self.VLayoutOptions3.addWidget(self.showReference)
