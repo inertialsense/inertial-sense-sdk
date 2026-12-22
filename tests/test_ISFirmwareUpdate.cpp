@@ -1,6 +1,13 @@
-//
-// Created by kylemallory on 7/31/23.
-//
+/**
+ * @file test_ISFirmwareUpdate.cpp
+ * @brief Unit tests for the DID_FIRMWARE_UPDATE protocol state machines.
+ *
+ * Drives a test host and a test device through an in-memory exchange buffer, covering the request, chunk transfer,
+ * retry, pause and resume paths, and how the device reports completion according to what its finishUpdate() returns.
+ *
+ * @author Kyle Mallory on 7/31/23.
+ * @copyright Copyright (c) 2023-2026 Inertial Sense, Inc. All rights reserved.
+ */
 
 #include <gtest/gtest.h>
 #include "gtest_helpers.h"
@@ -983,4 +990,127 @@ TEST(ISFirmwareUpdate, exchange__success_non_chunk_boundary)
 
     // finally, we should have a status FINISHED
     EXPECT_EQ(fuSDK.fwUpdate_getSessionStatus(), fwUpdate::FINISHED);
+}
+
+/**
+ * A device whose fwUpdate_finishUpdate() returns a chosen status, and which counts the UPDATE_DONE messages it
+ * sends. What the base class sends after the last chunk depends on that return value, so each value is pinned down.
+ */
+class ISFirmwareUpdateFinishDev : public ISFirmwareUpdateTestDev {
+public:
+    fwUpdate::update_status_e finishResult;   //!< status returned by fwUpdate_finishUpdate()
+    int doneCount = 0;                         //!< UPDATE_DONE messages sent to the host
+
+    /**
+     * Creates a device that answers finishUpdate() with a fixed status.
+     *
+     * @param eb the exchange buffer shared with the host
+     * @param result the status returned by fwUpdate_finishUpdate()
+     */
+    ISFirmwareUpdateFinishDev(ExchangeBuffer& eb, fwUpdate::update_status_e result) : ISFirmwareUpdateTestDev(eb), finishResult(result) {
+    }
+
+    /**
+     * Finishes the update with the configured status, without touching any target.
+     *
+     * @param target_id the target being updated
+     * @param slot_id the image slot
+     * @param flags the finalization flags
+     * @return the status this device was constructed with
+     */
+    fwUpdate::update_status_e fwUpdate_finishUpdate(fwUpdate::target_t target_id, int slot_id, int flags) {
+        return finishResult;
+    }
+
+    /**
+     * Counts UPDATE_DONE messages, then forwards the message to the exchange buffer.
+     *
+     * @param target the target the message is for
+     * @param buffer the message bytes
+     * @param buff_len the length of the message
+     * @return true if the message was accepted by the exchange buffer
+     */
+    bool fwUpdate_writeToWire(fwUpdate::target_t target, uint8_t* buffer, int buff_len) {
+        if (((fwUpdate::payload_t*)buffer)->hdr.msg_type == fwUpdate::MSG_UPDATE_DONE)
+            doneCount++;
+        return ISFirmwareUpdateTestDev::fwUpdate_writeToWire(target, buffer, buff_len);
+    }
+};
+
+/**
+ * Requests an update and sends every chunk of an eight-chunk image from the host to the device.
+ *
+ * @param dev the device under test
+ * @param host the host sending the image
+ */
+static void sendWholeImage(ISFirmwareUpdateFinishDev& dev, ISFirmwareUpdateTestHost& host)
+{
+    initialize_md5();
+    eb.flush();
+    dev.sendProgressUpdates = false;
+
+    const int imageSize = host.MaxChunkSize * 8;
+    host.calcChecksumForTest(imageSize, host.MaxChunkSize, real_md5);
+    host.fwUpdate_requestUpdate(fwUpdate::TARGET_IMX5, 0, 0, 512, imageSize, real_md5);
+    dev.pullAndProcessNextMessage();
+    host.fwUpdate_step();
+    ASSERT_EQ(host.fwUpdate_getSessionStatus(), fwUpdate::READY);
+
+    for (int i = 0; i < 8; i++) {
+        host.fwUpdate_sendNextChunk();
+        dev.pullAndProcessNextMessage();
+        host.fwUpdate_step();
+    }
+}
+
+/**
+ * A device that has nothing to finish reports FINISHED from finishUpdate(), and the base class tells the host the
+ * update is done at once. The IMX and GPX application updaters work this way.
+ */
+TEST(ISFirmwareUpdate, finish__finished_is_reported_done_at_once) {
+    ISFirmwareUpdateTestHost host(eb);
+    ISFirmwareUpdateFinishDev dev(eb, fwUpdate::FINISHED);
+    sendWholeImage(dev, host);
+
+    EXPECT_EQ(dev.doneCount, 1);
+    EXPECT_EQ(dev.fwUpdate_getSessionStatus(), fwUpdate::FINISHED);
+}
+
+/**
+ * A device that finishes on its own reports FINALIZING from finishUpdate(), and the base class sends nothing: the
+ * device reports the verdict itself when it has one.
+ */
+TEST(ISFirmwareUpdate, finish__finalizing_is_not_reported_done) {
+    ISFirmwareUpdateTestHost host(eb);
+    ISFirmwareUpdateFinishDev dev(eb, fwUpdate::FINALIZING);
+    sendWholeImage(dev, host);
+
+    EXPECT_EQ(dev.doneCount, 0);
+    EXPECT_EQ(dev.fwUpdate_getSessionStatus(), fwUpdate::FINALIZING);
+}
+
+/**
+ * A device that cannot finish reports the error from finishUpdate(), and the base class tells the host.
+ */
+TEST(ISFirmwareUpdate, finish__error_is_reported_done_with_the_error) {
+    ISFirmwareUpdateTestHost host(eb);
+    ISFirmwareUpdateFinishDev dev(eb, fwUpdate::ERR_FLASH_WRITE_FAILURE);
+    sendWholeImage(dev, host);
+
+    EXPECT_EQ(dev.doneCount, 1);
+    EXPECT_EQ(dev.fwUpdate_getSessionStatus(), fwUpdate::ERR_FLASH_WRITE_FAILURE);
+}
+
+/**
+ * A device that has received every chunk but cannot yet say it is finalizing (a receiver that has not accepted the
+ * last of the data) reports IN_PROGRESS from finishUpdate(). The base class sends nothing and the session stays
+ * open, so the host keeps waiting for the device to report its next state.
+ */
+TEST(ISFirmwareUpdate, finish__in_progress_keeps_the_session_open) {
+    ISFirmwareUpdateTestHost host(eb);
+    ISFirmwareUpdateFinishDev dev(eb, fwUpdate::IN_PROGRESS);
+    sendWholeImage(dev, host);
+
+    EXPECT_EQ(dev.doneCount, 0);
+    EXPECT_EQ(dev.fwUpdate_getSessionStatus(), fwUpdate::IN_PROGRESS);
 }
