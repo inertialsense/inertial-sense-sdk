@@ -99,6 +99,7 @@ public:
         MANF_PLATFORM__NO_MANF_INFO         = -4,   //!< the device did not return DID_MANUFACTURING_INFO
         MANF_PLATFORM__INVALID_PLATFORM     = -3,   //!< platform type is outside ePlatformConfig's type range
         MANF_PLATFORM__NOT_CONNECTED        = -2,   //!< no connected device in application mode
+        MANF_PLATFORM__FIRMWARE_TOO_OLD     = -1,   //!< firmware older than 3.2, which replaces the serial number on an OTP write (see firmwareKeepsOtpSerial())
         MANF_PLATFORM__WRITTEN              = 0,    //!< written to OTP and confirmed by read-back
         MANF_PLATFORM__ALREADY_SET          = 1,    //!< OTP already holds the requested platform type, so nothing was written
         MANF_PLATFORM__PREFLIGHT_OK         = 2,    //!< preflight only: every precondition the firmware checks is met, nothing was written
@@ -545,7 +546,8 @@ public:
      * established only by reading the record back: success requires the OTP write count (manufacturing_info_t::key)
      * to advance by exactly one and the platform type to match. Before sending, this checks every condition the
      * firmware checks, and runs a basic BIT if the BIT-detected hardware id does not match the one in OTP. Nothing is
-     * written if any precondition fails or if OTP already holds the requested platform type.
+     * written if any precondition fails or if OTP already holds the requested platform type. The write is refused on
+     * firmware older than 3.2 (see firmwareKeepsOtpSerial()), which would also replace the device's serial number.
      *
      * Each successful write permanently consumes one of a small, fixed number of OTP slots.
      *
@@ -556,6 +558,18 @@ public:
      * @return the outcome; manfInfo and imxBit hold the most recent values read from the device
      */
     ManfPlatformResult setManufacturingPlatformType(int32_t platformType, uint32_t unlockKey, bool preflightOnly = false, uint32_t timeoutMs = 3000);
+
+    /**
+     * Reports whether the device's firmware keeps the serial number already in OTP when it writes a new OTP record.
+     *
+     * Firmware 3.0.0 through 3.1.x replaces the serial number with one computed from the processor UID on every OTP write,
+     * so an OTP write changes the serial of a device provisioned with another serial, and its calibration no longer matches
+     * it. Firmware 3.2 and later keeps the OTP serial. A device whose DID_DEV_INFO has not been received reports version 0.0
+     * and is treated as older.
+     *
+     * @return true if the firmware is version 3.2 or later
+     */
+    bool firmwareKeepsOtpSerial() const;
 
     /** @return a short human-readable description of a ManfPlatformResult */
     static const char* manfPlatformResultString(ManfPlatformResult result);
