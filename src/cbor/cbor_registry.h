@@ -221,6 +221,7 @@ typedef enum
     CBOR_MSG_TYPE_DATA = 1,
     CBOR_MSG_TYPE_GET = 2,
     CBOR_MSG_TYPE_SUBSCRIBE = 3,
+    CBOR_MSG_TYPE_GET_DEFAULTS = 4,
 } eCborMsgType;
 
 /** Registry enum `msg_type_flag` */

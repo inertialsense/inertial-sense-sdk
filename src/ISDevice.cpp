@@ -2405,8 +2405,19 @@ std::vector<CborReply> ISDevice::cborRequest(const CborRequest& req, uint32_t ti
     return result;
 }
 
-int ISDevice::cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* data, std::optional<uint64_t> dst,
-                            uint32_t timeoutMs)
+/**
+ * @brief Reads a domain into its view struct (blocking), re-requesting any fields a reply marked RESP_TOO_LARGE until
+ *        every field has been read or a round brings nothing new. With CBOR_MSG_TYPE_GET_DEFAULTS it reads the
+ *        firmware's default values instead; firmware without that request answers no values (-1).
+ * @param did        root key of the domain (e.g. CBOR_DOMAIN_CONFIG_SYSTEM)
+ * @param schema     schema of the view struct (e.g. g_cborSchema_CONFIG_SYSTEM, or a family's g_cborSchema_CONFIG_SYSTEM_imx)
+ * @param data       the struct to fill
+ * @param dst        MSG_DST_DEV_FILTER for a device behind this one (e.g. its GPX), or none for this device
+ * @param timeoutMs  time allowed for each reply
+ * @param type       CBOR_MSG_TYPE_GET or CBOR_MSG_TYPE_GET_DEFAULTS
+ * @return number of fields read, or -1 if no reply carried the DID's values
+ */
+int ISDevice::cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* data, std::optional<uint64_t> dst, uint32_t timeoutMs, uint8_t type)
 {
     // Field lists still to read. A reply that marks the whole DID too large splits its list in two; fields it marks one
     // by one are asked for again; a single field that cannot fit is given up.
@@ -2416,7 +2427,7 @@ int ISDevice::cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* dat
     {
         std::vector<uint16_t> keys = pending.back();
         pending.pop_back();
-        CborRequest req(CBOR_MSG_TYPE_GET);
+        CborRequest req(type);
         if (dst)
             req.to(*dst);
         req.getKeys(did, keys);
