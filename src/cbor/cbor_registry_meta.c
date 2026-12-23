@@ -5,6 +5,7 @@
  *
  * Generated from the CBOR key registry by is-common scripts/cbor_registry.py -- do not edit.
  *
+ * @author Kyle Mallory on 2026-12-22
  * @copyright Copyright (c) 2026 Inertial Sense, Inc.
  */
 
@@ -731,6 +732,12 @@ static const cbor_domain_meta_t s_domains[] = {
     { CBOR_DOMAIN_STATE, CBOR_FIELD_RESTRICTED, sizeof(cbor_state_t), &g_cborSchema_STATE, &g_cborSchema_STATE_imx, NULL, &g_cborDefaults_STATE, s_fields_STATE, CBOR_STATE_NAME_COUNT },
 };
 
+/**
+ * Looks up a domain's metadata.
+ *
+ * @param domain  root domain key
+ * @return the metadata, or NULL for a key that is not a domain with a schema
+ */
 const cbor_domain_meta_t *cbor_registry_domain_meta(uint16_t domain)
 {
     for (size_t i = 0; i < sizeof(s_domains) / sizeof(s_domains[0]); i++)

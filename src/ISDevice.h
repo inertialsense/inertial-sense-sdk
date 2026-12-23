@@ -702,20 +702,7 @@ public:
     std::vector<CborReply> cborRequest(const CborRequest& req, uint32_t timeoutMs = CBOR_REPLY_TIMEOUT_MS,
                                        bool collectAll = false);
 
-    /**
-     * @brief Reads a domain into its view struct (blocking), re-requesting any fields a reply marked RESP_TOO_LARGE until
-     *        every field has been read or a round brings nothing new. With CBOR_MSG_TYPE_GET_DEFAULTS it reads the
-     *        firmware's default values instead; firmware without that request answers no values (-1).
-     * @param did        root key of the domain (e.g. CBOR_DOMAIN_CONFIG_SYSTEM)
-     * @param schema     schema of the view struct (e.g. g_cborSchema_CONFIG_SYSTEM, or a family's g_cborSchema_CONFIG_SYSTEM_imx)
-     * @param data       the struct to fill
-     * @param dst        MSG_DST_DEV_FILTER for a device behind this one (e.g. its GPX), or none for this device
-     * @param timeoutMs  time allowed for each reply
-     * @param type       CBOR_MSG_TYPE_GET or CBOR_MSG_TYPE_GET_DEFAULTS
-     * @return number of fields read, or -1 if no reply carried the DID's values
-     */
-    int cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* data, std::optional<uint64_t> dst = std::nullopt,
-                      uint32_t timeoutMs = CBOR_REPLY_TIMEOUT_MS, uint8_t type = CBOR_MSG_TYPE_GET);
+    int cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* data, std::optional<uint64_t> dst = std::nullopt, uint32_t timeoutMs = CBOR_REPLY_TIMEOUT_MS, uint8_t type = CBOR_MSG_TYPE_GET);
 
     /** @return true while a CBOR request is running */
     bool cborBusy() const { return cbor_.active; }

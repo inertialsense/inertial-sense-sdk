@@ -12,7 +12,8 @@
 
 #include "cbor/cbor_registry_meta.h"
 
-namespace {
+namespace
+{
 
 /**
  * Finds a key's metadata by its dotted path within a domain.
@@ -24,7 +25,7 @@ namespace {
 const cbor_field_meta_t* metaOf(uint16_t domain, const std::string& path)
 {
     int index = CBOR_REGISTRY_NO_PARENT;
-    for (size_t at = 0; at <= path.size(); )
+    for (size_t at = 0; at <= path.size();)
     {
         size_t dot = path.find('.', at);
         std::string name = path.substr(at, dot == std::string::npos ? std::string::npos : dot - at);
@@ -36,7 +37,7 @@ const cbor_field_meta_t* metaOf(uint16_t domain, const std::string& path)
     return &cbor_registry_domain_meta(domain)->fields[index];
 }
 
-}   // namespace
+}    // namespace
 
 TEST(CborRegistryMeta, EveryDomainWithASchemaHasMetadata)
 {

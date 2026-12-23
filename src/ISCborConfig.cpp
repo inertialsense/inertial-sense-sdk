@@ -25,10 +25,11 @@
 #include "ISDevice.h"
 #include "ISUtilities.h"
 
-namespace {
+namespace
+{
 
-constexpr int MAX_BUSY_ATTEMPTS = 5;            //!< retries of a read a device answers ERROR (busy)
-constexpr size_t WRITE_BUFFER_SIZE = 4096;      //!< room to encode one domain's staged values
+constexpr int MAX_BUSY_ATTEMPTS = 5;          //!< retries of a read a device answers ERROR (busy)
+constexpr size_t WRITE_BUFFER_SIZE = 4096;    //!< room to encode one domain's staged values
 
 /**
  * @param key  a root domain key
@@ -49,8 +50,7 @@ bool isListDomain(uint16_t key)
  * @param keys    key path of the map
  * @param path    names of the map, ending in '.' unless empty
  */
-void addLeaves(ISCborConfig::Domain& domain, const cbor_schema_t& schema, int parent, size_t base,
-               std::vector<uint16_t>& keys, const std::string& path)
+void addLeaves(ISCborConfig::Domain& domain, const cbor_schema_t& schema, int parent, size_t base, std::vector<uint16_t>& keys, const std::string& path)
 {
     for (uint16_t i = 0; i < schema.count; i++)
     {
@@ -106,8 +106,8 @@ bool under(const ISCborConfig::Leaf& leaf, const cbor_path_t& path)
 /** What one domain's reply carried */
 struct Decoded
 {
-    std::vector<std::pair<size_t, std::vector<uint8_t>>>    values;     //!< Leaf index and its bytes
-    std::vector<cbor_path_t>                                tooLarge;   //!< Maps and fields that did not fit
+    std::vector<std::pair<size_t, std::vector<uint8_t>>> values;    //!< Leaf index and its bytes
+    std::vector<cbor_path_t> tooLarge;                              //!< Maps and fields that did not fit
 };
 
 /**
@@ -122,8 +122,7 @@ struct Decoded
  * @param out     [in,out] receives the values and the parts that did not fit
  * @return false if the reply is malformed
  */
-bool decodeMap(const ISCborConfig::Domain& domain, nanocbor_value_t& it, const cbor_schema_t& schema, size_t base,
-               std::vector<uint16_t>& keys, const std::map<size_t, size_t>& byOffset, Decoded& out)
+bool decodeMap(const ISCborConfig::Domain& domain, nanocbor_value_t& it, const cbor_schema_t& schema, size_t base, std::vector<uint16_t>& keys, const std::map<size_t, size_t>& byOffset, Decoded& out)
 {
     nanocbor_value_t map;
     if (nanocbor_enter_map(&it, &map) < 0)
@@ -161,8 +160,7 @@ bool decodeMap(const ISCborConfig::Domain& domain, nanocbor_value_t& it, const c
             auto leaf = byOffset.find(base + f->offset);
             std::vector<uint8_t> bytes(cbor_codec_field_size(f), 0);
             nanocbor_value_t start = map;
-            if (leaf != byOffset.end() && f->type != CBOR_T_MAP &&
-                cbor_codec_decode_value(&map, f, bytes.data(), nullptr, nullptr) == CBOR_CODEC_OK)
+            if (leaf != byOffset.end() && f->type != CBOR_T_MAP && cbor_codec_decode_value(&map, f, bytes.data(), nullptr, nullptr) == CBOR_CODEC_OK)
             {
                 out.values.emplace_back(leaf->second, std::move(bytes));
             }
@@ -189,11 +187,10 @@ bool decodeMap(const ISCborConfig::Domain& domain, nanocbor_value_t& it, const c
 void encodeStaged(const ISCborConfig::Domain& domain, const cbor_schema_t& schema, size_t base, nanocbor_encoder_t* enc)
 {
     // Leaves are matched by their offset in the view struct; a map holds the offsets from its own to the next field's
-    auto staged = [&](const cbor_field_t& f) {
+    auto staged = [&](const cbor_field_t& f)
+    {
         size_t from = base + f.offset, to = from + cbor_codec_field_size(&f);
-        return std::any_of(domain.leaves.begin(), domain.leaves.end(), [&](const ISCborConfig::Leaf& l) {
-            return !l.staged.empty() && l.offset >= from && l.offset < to;
-        });
+        return std::any_of(domain.leaves.begin(), domain.leaves.end(), [&](const ISCborConfig::Leaf& l) { return !l.staged.empty() && l.offset >= from && l.offset < to; });
     };
     size_t count = 0;
     for (uint16_t i = 0; i < schema.count; i++)
@@ -217,16 +214,37 @@ void encodeStaged(const ISCborConfig::Domain& domain, const cbor_schema_t& schem
     }
 }
 
-/** @return one element of a numeric field as a signed or unsigned integer */
+/**
+ * Reads one element of a numeric field, sign-extending a signed one.
+ *
+ * @param f  the field
+ * @param p  the element, f.size bytes
+ * @return the element
+ */
 int64_t elementInt(const cbor_field_t& f, const uint8_t* p)
 {
     bool sign = f.type == CBOR_T_INT;
     switch (f.size)
     {
-    case 1: return sign ? (int64_t) * (const int8_t*)p : (int64_t)*p;
-    case 2: { uint16_t v; memcpy(&v, p, 2); return sign ? (int64_t)(int16_t)v : (int64_t)v; }
-    case 4: { uint32_t v; memcpy(&v, p, 4); return sign ? (int64_t)(int32_t)v : (int64_t)v; }
-    default: { uint64_t v; memcpy(&v, p, 8); return (int64_t)v; }
+    case 1: return sign ? (int64_t)*(const int8_t*)p : (int64_t)*p;
+    case 2:
+    {
+        uint16_t v;
+        memcpy(&v, p, 2);
+        return sign ? (int64_t)(int16_t)v : (int64_t)v;
+    }
+    case 4:
+    {
+        uint32_t v;
+        memcpy(&v, p, 4);
+        return sign ? (int64_t)(int32_t)v : (int64_t)v;
+    }
+    default:
+    {
+        uint64_t v;
+        memcpy(&v, p, 8);
+        return (int64_t)v;
+    }
     }
 }
 
@@ -265,14 +283,25 @@ std::string namedValue(const cbor_meta_values_t* names, int64_t value)
     return std::to_string(value);
 }
 
-/** @return s without leading and trailing spaces */
+/**
+ * Removes leading and trailing spaces and tabs.
+ *
+ * @param s  the text
+ * @return s without them
+ */
 std::string trim(const std::string& s)
 {
     size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
     return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
 }
 
-/** @return s split at each sep, each part trimmed */
+/**
+ * Splits a text at a separator, trimming each part.
+ *
+ * @param s    the text
+ * @param sep  the separator
+ * @return the parts, at least one
+ */
 std::vector<std::string> split(const std::string& s, char sep)
 {
     std::vector<std::string> out;
@@ -371,12 +400,18 @@ std::string parseElement(const cbor_field_t& f, const cbor_meta_values_t* names,
     }
     else if (!sign && v < 0)
         return "out of range";
-    memcpy(p, &v, f.size);      // little-endian, as every host the SDK builds for
+    memcpy(p, &v, f.size);    // little-endian, as every host the SDK builds for
     return "";
 }
 
-}   // namespace
+}    // namespace
 
+/**
+ * Creates the model of a device. It does nothing until load().
+ *
+ * @param device  the device on the link; its owner keeps stepping it
+ * @return the model
+ */
 std::shared_ptr<ISCborConfig> ISCborConfig::create(std::shared_ptr<ISDevice> device)
 {
     return std::shared_ptr<ISCborConfig>(new ISCborConfig(std::move(device)));
@@ -434,7 +469,8 @@ void ISCborConfig::step()
 
     std::weak_ptr<ISCborConfig> weak = weak_from_this();
     if (!device_->cborOnSent)
-        device_->cborOnSent = [weak](const uint8_t* msg, size_t len) {
+        device_->cborOnSent = [weak](const uint8_t* msg, size_t len)
+        {
             if (auto self = weak.lock())
             {
                 std::lock_guard<std::mutex> lock(self->mutex_);
@@ -442,18 +478,22 @@ void ISCborConfig::step()
             }
         };
 
-    bool started = device_->cborRequestAsync(req, [weak, job, generation](const std::vector<CborReply>& replies) {
-        auto self = weak.lock();
-        if (!self)
-            return;
-        std::lock_guard<std::mutex> lock(self->mutex_);
-        if (generation != self->generation_)
-            return;
-        self->inFlight_ = false;
-        self->onReplies(job, replies);
-        self->finishIfIdle();
-        self->revision_++;
-    }, REPLY_TIMEOUT_MS, collectAll);
+    bool started = device_->cborRequestAsync(
+        req,
+        [weak, job, generation](const std::vector<CborReply>& replies)
+        {
+            auto self = weak.lock();
+            if (!self)
+                return;
+            std::lock_guard<std::mutex> lock(self->mutex_);
+            if (generation != self->generation_)
+                return;
+            self->inFlight_ = false;
+            self->onReplies(job, replies);
+            self->finishIfIdle();
+            self->revision_++;
+        },
+        REPLY_TIMEOUT_MS, collectAll);
 
     if (!started)
     {
@@ -557,8 +597,8 @@ void ISCborConfig::onReplies(const Job& job, const std::vector<CborReply>& repli
     {
     case Job::Kind::Discover:
     case Job::Kind::DiscoverBehind: onCapabilities(job, replies); break;
-    case Job::Kind::Write:          onWrite(job, replies); break;
-    default:                        onRead(job, replies); break;
+    case Job::Kind::Write: onWrite(job, replies); break;
+    default: onRead(job, replies); break;
     }
 }
 
@@ -686,7 +726,7 @@ void ISCborConfig::onRead(const Job& job, const std::vector<CborReply>& replies)
     const CborReply& rep = replies.front();
 
     if (job.kind == Job::Kind::Defaults && rep.env.status == CBOR_MSG_STATUS_UNSUPPORTED)
-    {   // firmware without GET_DEFAULTS: the registry's fixed defaults are what is known
+    {    // firmware without GET_DEFAULTS: the registry's fixed defaults are what is known
         t.defaultsSupported = false;
         for (Domain& each : t.domains)
             for (Leaf& l : each.leaves)
@@ -723,7 +763,7 @@ void ISCborConfig::onRead(const Job& job, const std::vector<CborReply>& replies)
         return;
     }
     if (status == CBOR_MSG_STATUS_RESP_TOO_LARGE)
-    {   // the whole domain did not fit: ask for half of what was asked for at a time
+    {    // the whole domain did not fit: ask for half of what was asked for at a time
         std::vector<cbor_path_t> paths = job.paths;
         if (paths.empty())
             for (uint16_t k : d->served)
@@ -749,7 +789,7 @@ void ISCborConfig::onRead(const Job& job, const std::vector<CborReply>& replies)
     if (status != CBOR_MSG_STATUS_OK || !rep.find(job.domain, it))
     {
         if (job.kind == Job::Kind::ReadBack)
-        {   // the device cannot say what it holds, so no outcome is known
+        {    // the device cannot say what it holds, so no outcome is known
             d->timedOut = true;
             verify(*d);
         }
@@ -851,8 +891,7 @@ void ISCborConfig::onWrite(const Job& job, const std::vector<CborReply>& replies
             {
                 if (l.outcome != Outcome::Pending)
                     continue;
-                bool named = bad.empty() || std::any_of(bad.begin(), bad.end(),
-                                                        [&](const cbor_path_t& p) { return under(l, p); });
+                bool named = bad.empty() || std::any_of(bad.begin(), bad.end(), [&](const cbor_path_t& p) { return under(l, p); });
                 l.outcome = named ? Outcome::Rejected : Outcome::NotApplied;
             }
             continue;
@@ -924,6 +963,29 @@ size_t ISCborConfig::send()
 }
 
 /**
+ * Encodes the messages send() would send for the edits staged now, without sending them. Their MSG_REQ_ID is 0.
+ *
+ * @return one DATA message per device with a staged edit
+ */
+std::vector<std::vector<uint8_t>> ISCborConfig::preview()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::vector<uint8_t>> out;
+    for (size_t i = 0; i < targets_.size(); i++)
+    {
+        Job job{ Job::Kind::Write, i };
+        for (const Domain& d : targets_[i].domains)
+            if (std::any_of(d.leaves.begin(), d.leaves.end(), [](const Leaf& l) { return !l.staged.empty(); }))
+                job.domains.push_back(d.key);
+        CborRequest req;
+        bool collectAll;
+        if (!job.domains.empty() && buildRequest(job, req, collectAll))
+            out.push_back(req.encode(0));
+    }
+    return out;
+}
+
+/**
  * @param target  index of a device
  * @param key     root domain key
  * @return that device's domain, or nullptr. The caller holds mutex_.
@@ -946,8 +1008,7 @@ ISCborConfig::Domain* ISCborConfig::findDomain(size_t target, uint16_t key)
  */
 ISCborConfig::Leaf* ISCborConfig::leafAt(size_t target, size_t domain, size_t leaf)
 {
-    if (target >= targets_.size() || domain >= targets_[target].domains.size() ||
-        leaf >= targets_[target].domains[domain].leaves.size())
+    if (target >= targets_.size() || domain >= targets_[target].domains.size() || leaf >= targets_[target].domains[domain].leaves.size())
         return nullptr;
     return &targets_[target].domains[domain].leaves[leaf];
 }
@@ -1024,6 +1085,17 @@ void ISCborConfig::stageDomainDefaults(size_t target, size_t domain)
 }
 
 /**
+ * Clears a domain's last send status once none of its edits remain, since it described those edits.
+ *
+ * @param d  the domain
+ */
+static void clearStatusWhenUnedited(ISCborConfig::Domain& d)
+{
+    if (std::none_of(d.leaves.begin(), d.leaves.end(), [](const ISCborConfig::Leaf& l) { return !l.staged.empty(); }))
+        d.status = CBOR_MSG_STATUS_OK;
+}
+
+/**
  * Removes a leaf's staged edit.
  *
  * @param target  index of the device
@@ -1037,6 +1109,7 @@ void ISCborConfig::unstage(size_t target, size_t domain, size_t leaf)
     {
         l->staged.clear();
         l->outcome = Outcome::None;
+        clearStatusWhenUnedited(targets_[target].domains[domain]);
         revision_++;
     }
 }
@@ -1047,11 +1120,14 @@ void ISCborConfig::unstageAll()
     std::lock_guard<std::mutex> lock(mutex_);
     for (Target& t : targets_)
         for (Domain& d : t.domains)
+        {
             for (Leaf& l : d.leaves)
             {
                 l.staged.clear();
                 l.outcome = Outcome::None;
             }
+            d.status = CBOR_MSG_STATUS_OK;
+        }
     revision_++;
 }
 
@@ -1066,13 +1142,22 @@ void ISCborConfig::read(const std::function<void(const std::vector<Target>&)>& f
     fn(targets_);
 }
 
-/** @return the most recent messages sent and received, oldest first */
+/**
+ * Copies the message log.
+ *
+ * @return the most recent messages sent and received, oldest first
+ */
 std::deque<ISCborConfig::Traffic> ISCborConfig::traffic() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return traffic_;
 }
 
+/**
+ * Reports whether the model has work outstanding.
+ *
+ * @return true while a request is waiting or in flight
+ */
 bool ISCborConfig::busy() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -1203,13 +1288,13 @@ std::string ISCborConfig::typeName(const Leaf& leaf)
     std::string t;
     switch (f.type)
     {
-    case CBOR_T_UINT:   t = "uint" + std::to_string(f.size * 8); break;
-    case CBOR_T_INT:    t = "int" + std::to_string(f.size * 8); break;
-    case CBOR_T_FLOAT:  t = "float" + std::to_string(f.size * 8); break;
-    case CBOR_T_BOOL:   t = "bool"; break;
-    case CBOR_T_TEXT:   return "text[" + std::to_string(f.count) + "]";
-    case CBOR_T_BYTES:  return "bytes[" + std::to_string(f.count) + "]";
-    default:            t = "map"; break;
+    case CBOR_T_UINT: t = "uint" + std::to_string(f.size * 8); break;
+    case CBOR_T_INT: t = "int" + std::to_string(f.size * 8); break;
+    case CBOR_T_FLOAT: t = "float" + std::to_string(f.size * 8); break;
+    case CBOR_T_BOOL: t = "bool"; break;
+    case CBOR_T_TEXT: return "text[" + std::to_string(f.count) + "]";
+    case CBOR_T_BYTES: return "bytes[" + std::to_string(f.count) + "]";
+    default: t = "map"; break;
     }
     if (leaf.meta && leaf.meta->values)
         t = leaf.meta->values->name;

@@ -37,80 +37,84 @@ class ISDevice;
 class ISCborConfig : public std::enable_shared_from_this<ISCborConfig>
 {
 public:
-    static constexpr uint32_t REPLY_TIMEOUT_MS = 1000;      //!< time allowed for each reply
-    static constexpr size_t TRAFFIC_MAX = 200;              //!< messages kept for the traffic view
+    static constexpr uint32_t REPLY_TIMEOUT_MS = 1000;    //!< time allowed for each reply
+    static constexpr size_t TRAFFIC_MAX = 200;            //!< messages kept for the traffic view
 
     /** Where a leaf's default value came from */
     enum class DefaultSource
     {
-        None,           //!< Not known: the firmware computes it and does not report it
-        Registry,       //!< The registry's recorded default (firmware without GET_DEFAULTS)
-        Device,         //!< The device's GET_DEFAULTS reply
+        None,        //!< Not known: the firmware computes it and does not report it
+        Registry,    //!< The registry's recorded default (firmware without GET_DEFAULTS)
+        Device,      //!< The device's GET_DEFAULTS reply
     };
 
     /** What became of a leaf in the last send */
     enum class Outcome
     {
-        None,           //!< Not part of the last send
-        Pending,        //!< Sent, or waiting to be read back
-        Ok,             //!< The device holds the value sent
-        Adjusted,       //!< Accepted, and the device holds another value
-        Rejected,       //!< Named in the reply's error keys, or the domain was rejected without naming any
-        NotApplied,     //!< Not applied because another value in the domain was rejected
-        Timeout,        //!< No reply
+        None,          //!< Not part of the last send
+        Pending,       //!< Sent, or waiting to be read back
+        Ok,            //!< The device holds the value sent
+        Adjusted,      //!< Accepted, and the device holds another value
+        Rejected,      //!< Named in the reply's error keys, or the domain was rejected without naming any
+        NotApplied,    //!< Not applied because another value in the domain was rejected
+        Timeout,       //!< No reply
     };
 
     /** One field that is not a map */
     struct Leaf
     {
-        std::vector<uint16_t>       keys;           //!< Key path within the domain
-        std::string                 path;           //!< Names joined by '.', e.g. "Receiver.GNSS1.type"
-        const cbor_field_t*         field = nullptr;    //!< Type and count
-        const cbor_field_meta_t*    meta = nullptr;     //!< Description, units, value names, flags
-        size_t                      offset = 0;     //!< Place in the domain's view struct
-        bool                        present = false;    //!< The device reported it
-        std::vector<uint8_t>        value;          //!< The device's value, as in the view struct
-        std::vector<uint8_t>        defaultValue;   //!< Its default, if defaultSource says one is known
-        DefaultSource               defaultSource = DefaultSource::None;
-        std::vector<uint8_t>        staged;         //!< The edit waiting to be sent; empty if none
-        std::vector<uint8_t>        sent;           //!< What the last send carried
-        Outcome                     outcome = Outcome::None;
+        std::vector<uint16_t> keys;                 //!< Key path within the domain
+        std::string path;                           //!< Names joined by '.', e.g. "Receiver.GNSS1.type"
+        const cbor_field_t* field = nullptr;        //!< Type and count
+        const cbor_field_meta_t* meta = nullptr;    //!< Description, units, value names, flags
+        size_t offset = 0;                          //!< Place in the domain's view struct
+        bool present = false;                       //!< The device reported it
+        std::vector<uint8_t> value;                 //!< The device's value, as in the view struct
+        std::vector<uint8_t> defaultValue;          //!< Its default, if defaultSource says one is known
+        DefaultSource defaultSource = DefaultSource::None;
+        std::vector<uint8_t> staged;    //!< The edit waiting to be sent; empty if none
+        std::vector<uint8_t> sent;      //!< What the last send carried
+        Outcome outcome = Outcome::None;
 
-        /** @return true if the value is known to differ from the default */
+        /**
+         * Compares the device value with the default.
+         *
+         * @return true if the value is known to differ from the default
+         */
         bool differs() const { return present && defaultSource != DefaultSource::None && value != defaultValue; }
     };
 
     /** One domain of one device */
     struct Domain
     {
-        uint16_t                    key = 0;        //!< Root key
-        std::string                 name;           //!< Registry name
-        const cbor_domain_meta_t*   meta = nullptr; //!< Schema and metadata
-        std::vector<Leaf>           leaves;         //!< Every key the registry defines; the device's are marked present
-        std::vector<uint16_t>       served;         //!< Top-level keys CAPABILITIES lists
-        bool                        loaded = false; //!< Values have been read
-        uint8_t                     status = CBOR_MSG_STATUS_OK;    //!< Outcome of the last read or send
-        bool                        timedOut = false;               //!< The last read or send got no reply
+        uint16_t key = 0;                            //!< Root key
+        std::string name;                            //!< Registry name
+        const cbor_domain_meta_t* meta = nullptr;    //!< Schema and metadata
+        std::vector<Leaf> leaves;                    //!< Every key the registry defines; the device's are marked present
+        std::vector<uint16_t> served;                //!< Top-level keys CAPABILITIES lists
+        bool loaded = false;                         //!< Values have been read
+        uint8_t status = CBOR_MSG_STATUS_OK;         //!< Outcome of the last read or send
+        bool timedOut = false;                       //!< The last read or send got no reply
     };
 
     /** One device */
     struct Target
     {
-        uint64_t                        devId = 0;              //!< Unique ID
-        bool                            behind = false;         //!< Reached through the link's device
-        bool                            defaultsSupported = true;   //!< Answers GET_DEFAULTS
-        std::vector<Domain>             domains;                //!< Configuration and state domains, in key order
-        std::map<uint16_t, std::string> lists;                  //!< RMC, RMC_STORED and ROUTE_FILTER as YAML
-        std::vector<uint16_t>           listDomains;            //!< Which of those the device serves
+        uint64_t devId = 0;                       //!< Unique ID
+        bool behind = false;                      //!< Reached through the link's device
+        bool defaultsSupported = true;            //!< Answers GET_DEFAULTS
+        std::vector<Domain> domains;              //!< Configuration and state domains, in key order
+        std::map<uint16_t, std::string> lists;    //!< RMC, RMC_STORED and ROUTE_FILTER as YAML
+        std::vector<uint16_t> listDomains;        //!< Which of those the device serves
     };
 
     /** One message sent or received */
     struct Traffic
     {
-        uint32_t                timeMs = 0;     //!< Host time
-        bool                    sent = false;   //!< Sent by the host, else received
-        uint64_t                devId = 0;      //!< Replying or addressed device; 0 for the link's device
-        std::vector<uint8_t>    msg;            //!< The message
+        uint32_t timeMs = 0;         //!< Host time
+        bool sent = false;           //!< Sent by the host, else received
+        uint64_t devId = 0;          //!< Replying or addressed device; 0 for the link's device
+        std::vector<uint8_t> msg;    //!< The message
     };
 
     /** Where the model is in its work */
@@ -124,11 +128,6 @@ public:
         Failed,         //!< The device did not answer, or does not serve CBOR
     };
 
-    /**
-     * @brief Creates the model of a device. It does nothing until load().
-     * @param device  the device on the link; its owner keeps stepping it
-     * @return the model
-     */
     static std::shared_ptr<ISCborConfig> create(std::shared_ptr<ISDevice> device);
 
     ~ISCborConfig();
@@ -138,6 +137,7 @@ public:
     void load();
     void step();
     size_t send();
+    std::vector<std::vector<uint8_t>> preview();
 
     std::string stage(size_t target, size_t domain, size_t leaf, const std::string& text);
     bool stageDefault(size_t target, size_t domain, size_t leaf);
@@ -148,13 +148,24 @@ public:
     void read(const std::function<void(const std::vector<Target>&)>& fn) const;
     std::deque<Traffic> traffic() const;
 
-    /** @return true while a request is waiting or in flight */
     bool busy() const;
-    /** @return the current phase */
+    /**
+     * Reports where the model is in its work.
+     *
+     * @return the current phase
+     */
     Phase phase() const { return phase_; }
-    /** @return a counter that changes whenever anything a view shows has changed */
+    /**
+     * Lets a view detect that it is out of date.
+     *
+     * @return a counter that changes whenever anything a view shows has changed
+     */
     uint32_t revision() const { return revision_; }
-    /** @return the device the model is of */
+    /**
+     * Gets the device on the link.
+     *
+     * @return the device the model is of
+     */
     const std::shared_ptr<ISDevice>& device() const { return device_; }
 
     static std::string formatValue(const Leaf& leaf, const std::vector<uint8_t>& bytes);
@@ -166,16 +177,30 @@ private:
     /** One request waiting to be made */
     struct Job
     {
-        enum class Kind { Discover, DiscoverBehind, Values, Defaults, List, Write, ReadBack };
+        enum class Kind
+        {
+            Discover,
+            DiscoverBehind,
+            Values,
+            Defaults,
+            List,
+            Write,
+            ReadBack
+        };
 
-        Kind                        kind;
-        size_t                      target = 0;     //!< Index into targets_
-        uint16_t                    domain = 0;     //!< Root key, for a read
-        std::vector<cbor_path_t>    paths;          //!< Fields to read; empty = every field
-        std::vector<uint16_t>       domains;        //!< Root keys a Write carries
-        int                         attempts = 0;
+        Kind kind;
+        size_t target = 0;                 //!< Index into targets_
+        uint16_t domain = 0;               //!< Root key, for a read
+        std::vector<cbor_path_t> paths;    //!< Fields to read; empty = every field
+        std::vector<uint16_t> domains;     //!< Root keys a Write carries
+        int attempts = 0;
     };
 
+    /**
+     * Used by create(), which keeps every instance owned by a shared_ptr.
+     *
+     * @param device  the device on the link
+     */
     explicit ISCborConfig(std::shared_ptr<ISDevice> device) : device_(std::move(device)) {}
 
     bool buildRequest(const Job& job, CborRequest& req, bool& collectAll);
@@ -190,15 +215,15 @@ private:
     Leaf* leafAt(size_t target, size_t domain, size_t leaf);
     void finishIfIdle();
 
-    std::shared_ptr<ISDevice>   device_;
-    mutable std::mutex          mutex_;             //!< Guards everything below
-    std::vector<Target>         targets_;
-    std::deque<Job>             queue_;
-    std::deque<Traffic>         traffic_;
-    bool                        inFlight_ = false;  //!< A request of this model is waiting for its replies
-    uint32_t                    generation_ = 0;    //!< Changes on load(), so a late reply to an old request is dropped
-    std::atomic<Phase>          phase_{ Phase::Idle };
-    std::atomic<uint32_t>       revision_{ 0 };
+    std::shared_ptr<ISDevice> device_;
+    mutable std::mutex mutex_;    //!< Guards everything below
+    std::vector<Target> targets_;
+    std::deque<Job> queue_;
+    std::deque<Traffic> traffic_;
+    bool inFlight_ = false;      //!< A request of this model is waiting for its replies
+    uint32_t generation_ = 0;    //!< Changes on load(), so a late reply to an old request is dropped
+    std::atomic<Phase> phase_{ Phase::Idle };
+    std::atomic<uint32_t> revision_{ 0 };
 };
 
-#endif // IS_CBOR_CONFIG_H
+#endif    // IS_CBOR_CONFIG_H
