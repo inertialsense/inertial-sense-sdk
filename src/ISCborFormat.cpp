@@ -1193,7 +1193,7 @@ bool cborRequestFromYaml(const YAML::Node& node, uint8_t op, CborRequest& req, s
         if (did >= 0x8000)
             continue;
         Scope sc = root.child(did);
-        if (reqOp == CBOR_MSG_TYPE_GET)
+        if (reqOp == CBOR_MSG_TYPE_GET || reqOp == CBOR_MSG_TYPE_GET_DEFAULTS)
         {
             sc.path = true;
             std::vector<cbor_path_t> paths;

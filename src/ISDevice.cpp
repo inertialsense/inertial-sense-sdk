@@ -2406,7 +2406,7 @@ std::vector<CborReply> ISDevice::cborRequest(const CborRequest& req, uint32_t ti
 }
 
 int ISDevice::cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* data, std::optional<uint64_t> dst,
-                            uint32_t timeoutMs)
+                            uint32_t timeoutMs, uint8_t type)
 {
     // Field lists still to read. A reply that marks the whole DID too large splits its list in two; fields it marks one
     // by one are asked for again; a single field that cannot fit is given up.
@@ -2416,7 +2416,7 @@ int ISDevice::cborGetStruct(uint16_t did, const cbor_schema_t& schema, void* dat
     {
         std::vector<uint16_t> keys = pending.back();
         pending.pop_back();
-        CborRequest req(CBOR_MSG_TYPE_GET);
+        CborRequest req(type);
         if (dst)
             req.to(*dst);
         req.getKeys(did, keys);
