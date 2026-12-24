@@ -46,6 +46,7 @@ TEST(platform_ioconfig, PlatformTypeNames) {
     EXPECT_STREQ("BRK-GPX",         utils::platformTypeName(PLATFORM_CFG_TYPE_BRK_GPX));
     EXPECT_STREQ("BRK-X20",         utils::platformTypeName(PLATFORM_CFG_TYPE_BRK_2_X20));
     EXPECT_STREQ("BRK-SG5",         utils::platformTypeName(PLATFORM_CFG_TYPE_BRK_2_SG5));
+    EXPECT_STREQ("BRK-OEM7",        utils::platformTypeName(PLATFORM_CFG_TYPE_BRK_2_OEM7));
     EXPECT_STREQ("RUG4-X20",        utils::platformTypeName(PLATFORM_CFG_TYPE_RUG4_X20));
     EXPECT_STREQ("RUG4-GPX",        utils::platformTypeName(PLATFORM_CFG_TYPE_RUG4_GPX));
     EXPECT_STREQ("RUG3-G2",         utils::platformTypeName(PLATFORM_CFG_TYPE_RUG3_G2));
@@ -56,8 +57,7 @@ TEST(platform_ioconfig, PlatformTypeNames) {
     EXPECT_STREQ("TBED2-G1-LAMBDA", utils::platformTypeName(PLATFORM_CFG_TYPE_TBED2_G1_W_LAMBDA));
     EXPECT_STREQ("BRIDGE-BOARD",    utils::platformTypeName(PLATFORM_CFG_TYPE_BRIDGE_BOARD));
 
-    // 4 is an unassigned gap in ePlatformConfig, and anything at/after COUNT is undefined.
-    EXPECT_EQ(nullptr, utils::platformTypeName(4));
+    // Anything at or after COUNT is undefined.
     EXPECT_EQ(nullptr, utils::platformTypeName(PLATFORM_CFG_TYPE_COUNT));
     EXPECT_EQ(nullptr, utils::platformTypeName(42));
 }
@@ -87,7 +87,8 @@ TEST(platform_ioconfig, PlatformDescription) {
 
     // An unrecognised type stays identifiable rather than being dropped.
     EXPECT_EQ("PT-42",     utils::platformDescription(42));
-    EXPECT_EQ("PT-4",      utils::platformDescription(4));
+    EXPECT_EQ("PT-23",     utils::platformDescription(PLATFORM_CFG_TYPE_COUNT));
+    EXPECT_EQ("BRK-OEM7",  utils::platformDescription(PLATFORM_CFG_TYPE_BRK_2_OEM7));
 
     // VERBOSE adds the preset id and the OTP write-protect.
     EXPECT_EQ("RUG4-X20:7", utils::platformDescription(0x00760705, utils::CFGI_VERBOSE));
@@ -99,6 +100,28 @@ TEST(platform_ioconfig, StockBoardsRenderNothing) {
     EXPECT_EQ("", utils::ioConfigDescription(0x026D2040, 0x00, 0x00760705));  // RUG4-X20, preset 7
     EXPECT_EQ("", utils::ioConfigDescription(0x06DB2046, 0x00, 0x00000090));  // IG2, OTP-locked
     EXPECT_EQ("", utils::ioConfigDescription(0x06DB2046, 0x00, 0x00000010));  // IG2, unlocked
+}
+
+/**
+ * BRK-2-OEM7 puts the NovAtel's solution port on GNSS1 and its RTCM3 base output port on GNSS2.
+ *
+ * Both indices name a NovAtel, on different ports: the firmware's topology reads that pair as one receiver whose
+ * second port carries only its base corrections, so the platform must not give GNSS2 a port of its own receiver or a
+ * PPS input. A stock board configured this way renders nothing.
+ */
+TEST(platform_ioconfig, Brk2Oem7PutsTheCorrectionsPortOnGnss2) {
+    uint32_t io = IO_CONFIG_DEFAULT;
+    uint8_t io2 = 0;
+    imxPlatformConfigTypeToFlashCfgIoConfig(&io, &io2, PLATFORM_CFG_TYPE_BRK_2_OEM7);
+
+    EXPECT_EQ((uint32_t)IO_CONFIG_GNSS_SOURCE_SER0, IO_CONFIG_GNSS1_SOURCE(io));
+    EXPECT_EQ((uint32_t)IO_CONFIG_GNSS_SOURCE_SER2, IO_CONFIG_GNSS2_SOURCE(io));
+    EXPECT_EQ((uint32_t)IO_CONFIG_GNSS_TYPE_NOVATEL, IO_CONFIG_GNSS1_TYPE(io));
+    EXPECT_EQ((uint32_t)IO_CONFIG_GNSS_TYPE_NOVATEL, IO_CONFIG_GNSS2_TYPE(io));
+    EXPECT_EQ((uint32_t)IO_CFG_GNSS1_PPS_SOURCE_G15, IO_CFG_GNSS1_PPS_SOURCE(io));
+    EXPECT_EQ((uint32_t)IO_CFG2_GNSS2_PPS_SOURCE_DISABLED, IO_CFG2_GNSS2_PPS_SOURCE(io2));
+
+    EXPECT_EQ("", utils::ioConfigDescription(io, io2, PLATFORM_CFG_TYPE_BRK_2_OEM7));
 }
 
 TEST(platform_ioconfig, DeviatingBoards) {

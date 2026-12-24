@@ -3540,6 +3540,7 @@ enum ePlatformConfig
     PLATFORM_CFG_TYPE_BRK_GPX                                                       = (int)1,   //!< IS-IMX-GPX-DEV, external GPX-1 module:    PPS1 on G15 (pin 20), PPS2 on G13 (pin 14)
     PLATFORM_CFG_TYPE_BRK_2_X20                                                     = (int)2,   //!< IS-IMX-GPX-DEV-2, onboard u-blox X20:     PPS1 on G15 (pin 20), PPS2 on G13 (pin 14)
     PLATFORM_CFG_TYPE_BRK_2_SG5                                                     = (int)3,   //!< IS-IMX-GPX-DEV-2, onboard Septentrio:     PPS1 on G15 (pin 20), PPS2 on G13 (pin 14)
+    PLATFORM_CFG_TYPE_BRK_2_OEM7                                                    = (int)4,   //!< IS-IMX-GPX-DEV-2 + OEM7 BRK (OEM7720): PPS1 on G15 (pin 20), Ser2 = RTCM3 base out
     PLATFORM_CFG_TYPE_RUG4_X20                                                      = (int)5,   //!< PCB RUG-4-X20:       PPS1 on G15 (pin 20)
     PLATFORM_CFG_TYPE_RUG4_SG5                                                      = (int)6,   //!< PCB RUG-4-SG5:       PPS1 on G15 (pin 20), PPS2 on G11 (pin 16)
     PLATFORM_CFG_TYPE_RUG4_GPX                                                      = (int)7,   //!< PCB RUG-4-GPX:       PPS1 on G15 (pin 20), PPS2 on G11 (pin 16)
