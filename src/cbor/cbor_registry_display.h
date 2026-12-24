@@ -37,12 +37,6 @@ typedef struct
     int8_t decimals;               //!< Fixed decimal places to show, or -1 for none
 } cbor_display_field_t;
 
-/**
- * @brief The described members of the struct a data set carries.
- * @param did    data set ID
- * @param count  receives the number of entries
- * @return the entries, or NULL when the registry describes no member of the data set
- */
 const cbor_display_field_t* cbor_display_fields(uint32_t did, size_t* count);
 
 #ifdef __cplusplus

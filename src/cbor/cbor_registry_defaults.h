@@ -58,7 +58,14 @@
 #define CBOR_DEFAULT_NVM_FLASH_CFG_GNSS_CN0_MINIMUM 30
 #define CBOR_DEFAULT_NVM_FLASH_CFG_GNSS_RTK_CN0_DYN_MIN_OFFSET 20
 
-CBOR_STATIC_ASSERT((0x00000077u & (((uint32_t)(SENSOR_CFG_IMU_FAULT_DETECT_GYR)) | ((uint32_t)(SENSOR_CFG_IMU_FAULT_DETECT_ACC)) | ((uint32_t)(SENSOR_CFG_SENSOR_ROTATION_MASK)) | ((uint32_t)(SENSOR_CFG_GYR_DLPF_MASK)) | ((uint32_t)(SENSOR_CFG_ACC_DLPF_MASK)) | ((uint32_t)(SENSOR_CFG_DISABLE_MAGNETOMETER)) | ((uint32_t)(SENSOR_CFG_DISABLE_BAROMETER)))) == 0, "the sensorConfig member default overlaps a key that has its own default");
+CBOR_STATIC_ASSERT((0x00000077u & (((uint32_t)(SENSOR_CFG_IMU_FAULT_DETECT_GYR)) |
+    ((uint32_t)(SENSOR_CFG_IMU_FAULT_DETECT_ACC)) |
+    ((uint32_t)(SENSOR_CFG_SENSOR_ROTATION_MASK)) |
+    ((uint32_t)(SENSOR_CFG_GYR_DLPF_MASK)) |
+    ((uint32_t)(SENSOR_CFG_ACC_DLPF_MASK)) |
+    ((uint32_t)(SENSOR_CFG_DISABLE_MAGNETOMETER)) |
+    ((uint32_t)(SENSOR_CFG_DISABLE_BAROMETER)))) == 0,
+    "the sensorConfig member default overlaps a key that has its own default");
 
 /**
  * @brief Sets every member of a nvm_flash_cfg_t that has a registry default.
