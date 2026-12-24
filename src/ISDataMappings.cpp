@@ -52,7 +52,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "ISDevice.h"
 #include "IS_calibration.h"
 #include "data_sets.h"
-#include "cbor/cbor_registry_display.h"
+#include "cbor/cbor_registry_members.h"
 #include "util/util.h"
 
 using namespace std;
@@ -3189,47 +3189,86 @@ std::string unitLabel(const std::string& units) { return units == "deg" ? std::s
 constexpr uint32_t REGISTRY_DIDS[] = {DID_FLASH_CONFIG, DID_GPX_FLASH_CFG, DID_CAN_CONFIG};
 
 /**
- * @brief Gives each described field of a data set its description, units, conversion and display flags from the CBOR
- *        registry. A field the registry does not describe keeps what its mapping declares.
+ * @brief The presentation of a key a struct member holds.
+ * @param key  the key, as the member table names it
+ * @return its metadata, or nullptr if the registry has no such key
+ */
+const cbor_field_meta_t* keyMeta(const cbor_member_key_t& key)
+{
+    const cbor_domain_meta_t* domain = cbor_registry_domain_meta(key.domain);
+    return (domain && key.field < domain->fieldCount) ? &domain->fields[key.field] : nullptr;
+}
+
+/**
+ * @brief Gives one field the description, units, conversion and display flags of the keys it holds.
+ *
+ * A member held by one key, or by one key per element, is presented as its keys are. A member that has text of its own,
+ * such as a packed bit field, is presented with that text instead.
+ *
+ * @param info    the field
+ * @param member  the struct member the field is
+ */
+void applyMemberMetadata(data_info_t& info, const cbor_member_t& member)
+{
+    size_t elements = info.arraySize ? info.arraySize : 1;
+    std::vector<std::string> docs, units;
+    const cbor_field_meta_t* first = nullptr;
+
+    for (size_t e = 0; e < elements; e++)
+    {
+        const cbor_field_meta_t* meta = member.text;
+        if (!meta && member.keyCount) meta = keyMeta(member.keys[e < member.keyCount ? e : member.keyCount - 1u]);
+        if (!meta) return;
+        if (!first) first = meta;
+
+        const cbor_meta_elements_t* each = meta->elements;
+        auto element = [e](const char* const* list, size_t count) { return std::string(list[e < count ? e : count - 1u]); };
+        std::string doc = (each && each->docCount) ? element(each->docs, each->docCount) : std::string(meta->doc ? meta->doc : "");
+        if (each && each->prefixCount) doc = element(each->prefixes, each->prefixCount) + " " + doc;
+        if (each && each->suffixCount) doc += " " + element(each->suffixes, each->suffixCount);
+        docs.push_back(doc);
+        if (each && each->unitCount)
+            units.push_back(element(each->units, each->unitCount));
+        else if (meta->units)
+            units.push_back(meta->units);
+    }
+
+    info.description = docs;
+    if (!units.empty())
+    {
+        info.wireUnits = units.front();
+        info.registryDisplayUnits = first->displayUnits ? first->displayUnits : defaultDisplayUnits(info.wireUnits);
+        info.conversion = unitConversion(info.wireUnits, info.registryDisplayUnits);
+        info.units.clear();
+        for (const std::string& unit : units) info.units.push_back(unitLabel(unit == info.wireUnits ? info.registryDisplayUnits : unit));
+    }
+
+    uint32_t flags = 0;
+    if (first->flags & CBOR_FIELD_HEX) flags |= DATA_FLAGS_DISPLAY_HEX;
+    if (first->flags & CBOR_FIELD_READ_ONLY) flags |= DATA_FLAGS_READ_ONLY;
+    if (first->decimals >= 0) flags |= static_cast<uint32_t>(first->decimals + 1);  // DATA_FLAGS_FIXED_DECIMAL_n is n + 1
+    info.flags = static_cast<eDataFlags>(flags);
+    info.lockUnits = (first->flags & CBOR_FIELD_LOCK_UNITS) != 0;
+}
+
+/**
+ * @brief Presents each field of a data set that holds CBOR keys as those keys are presented. A field that holds none keeps
+ *        what its mapping declares.
  * @param dataSet  the populated data set
  * @param did      its data set ID
  */
 void applyRegistryMetadata(data_set_t& dataSet, uint32_t did)
 {
     size_t count = 0;
-    const cbor_display_field_t* fields = cbor_display_fields(did, &count);
+    const cbor_member_t* members = cbor_registry_members(did, &count);
 
     for (auto& entry : dataSet.nameToInfo)
     {
         data_info_t& info = entry.second;
         for (size_t i = 0; i < count; i++)
         {
-            const cbor_display_field_t& field = fields[i];
-            if (field.offset != info.offset || field.size != info.size) continue;
-
-            size_t elements = info.arraySize ? info.arraySize : 1;
-            info.description.clear();
-            for (size_t e = 0; e < elements; e++) info.description.push_back(field.docs[e < field.docCount ? e : field.docCount - 1u]);
-
-            if (field.unitCount)
-            {
-                info.wireUnits = field.units[0];
-                info.registryDisplayUnits = field.displayUnits ? field.displayUnits : defaultDisplayUnits(info.wireUnits);
-                info.conversion = unitConversion(info.wireUnits, info.registryDisplayUnits);
-                info.units.clear();
-                for (size_t e = 0; e < elements; e++)
-                {
-                    std::string units = field.units[e < field.unitCount ? e : field.unitCount - 1u];
-                    info.units.push_back(unitLabel(units == info.wireUnits ? info.registryDisplayUnits : units));
-                }
-            }
-
-            uint32_t flags = 0;
-            if (field.flags & CBOR_DISPLAY_HEX) flags |= DATA_FLAGS_DISPLAY_HEX;
-            if (field.flags & CBOR_DISPLAY_READ_ONLY) flags |= DATA_FLAGS_READ_ONLY;
-            if (field.decimals >= 0) flags |= static_cast<uint32_t>(field.decimals + 1);  // DATA_FLAGS_FIXED_DECIMAL_n is n + 1
-            info.flags = static_cast<eDataFlags>(flags);
-            info.lockUnits = (field.flags & CBOR_DISPLAY_LOCK_UNITS) != 0;
+            if (members[i].offset != info.offset || members[i].size != info.size) continue;
+            applyMemberMetadata(info, members[i]);
             break;
         }
     }

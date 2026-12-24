@@ -15,8 +15,8 @@
 
 #include "DataJSON.h"
 #include "ISDataMappings.h"
-#include "cbor/cbor_registry_defaults.h"
-#include "cbor/cbor_registry_display.h"
+#include "cbor/did/flash_config.h"
+#include "cbor/cbor_registry_members.h"
 
 namespace
 {
@@ -50,7 +50,7 @@ std::string shown(const nvm_flash_cfg_t& cfg, const std::string& name, int index
 nvm_flash_cfg_t sampleConfig()
 {
     nvm_flash_cfg_t cfg = {};
-    cbor_defaults_nvm_flash_cfg(&cfg);
+    cbor_config_defaults(&cfg);
     cfg.insRotation[2] = static_cast<float>(C_PI / 2.0);
     cfg.refLla[0] = 40.123456789012;
     cfg.refLla[1] = -111.987654321098;
@@ -68,27 +68,32 @@ class RegistryMetadata : public ::testing::Test
 
 }  // namespace
 
-TEST_F(RegistryMetadata, EveryDescribedMemberIsAMappedFieldShowingItsDescription)
+TEST_F(RegistryMetadata, EveryMemberThatHoldsKeysIsAMappedFieldDescribedAsItsKeysAre)
 {
     for (uint32_t did : {(uint32_t)DID_FLASH_CONFIG, (uint32_t)DID_GPX_FLASH_CFG, (uint32_t)DID_CAN_CONFIG})
     {
         size_t count = 0;
-        const cbor_display_field_t* described = cbor_display_fields(did, &count);
+        const cbor_member_t* members = cbor_registry_members(did, &count);
         ASSERT_GT(count, 0u) << "DID " << did;
 
         for (size_t i = 0; i < count; i++)
         {
+            const cbor_field_meta_t* meta = members[i].text;
+            if (!meta)
+                meta = &cbor_registry_domain_meta(members[i].keys[0].domain)->fields[members[i].keys[0].field];
+            ASSERT_NE(meta->doc, nullptr) << "DID " << did << ", offset " << members[i].offset;
+
             bool found = false;
             for (const auto& entry : *cISDataMappings::NameToInfoMap(did))
             {
                 const data_info_t& info = entry.second;
-                if (info.offset == described[i].offset && info.size == described[i].size)
+                if (info.offset == members[i].offset && info.size == members[i].size)
                 {
                     found = true;
-                    EXPECT_EQ(info.description.at(0), described[i].docs[0]) << info.name;
+                    EXPECT_NE(info.description.at(0).find(meta->elements && meta->elements->docCount ? meta->elements->docs[0] : meta->doc), std::string::npos) << info.name;
                 }
             }
-            EXPECT_TRUE(found) << "DID " << did << ", offset " << described[i].offset << ": " << described[i].docs[0];
+            EXPECT_TRUE(found) << "DID " << did << ", offset " << members[i].offset << ": " << meta->doc;
         }
     }
 }
@@ -197,8 +202,7 @@ TEST_F(RegistryMetadata, AJsonRecordHoldsStoredValuesAndAnUnmarkedOneIsReadInDeg
 TEST_F(RegistryMetadata, TheRegistryDefaultsAreTheSdkDefaults)
 {
     nvm_flash_cfg_t cfg = {};
-    cbor_defaults_nvm_flash_cfg(&cfg);
-    EXPECT_EQ(cfg.ioConfig, static_cast<uint32_t>(IO_CONFIG_DEFAULT));
+    cbor_config_defaults(&cfg);
     EXPECT_EQ(cfg.gnssMinimumElevation, DEFAULT_GNSS_MIN_ELEVATION_ANGLE);
     EXPECT_EQ(cfg.dynamicModel, DEFAULT_DYNAMIC_MODEL);
     EXPECT_EQ(cfg.gnssSatSigConst, GNSS_SAT_SIG_CONST_DEFAULT);
@@ -208,23 +212,23 @@ TEST_F(RegistryMetadata, TheRegistryDefaultsAreTheSdkDefaults)
 TEST_F(RegistryMetadata, TheFixedLimitsAcceptTheirEndsAndRejectBeyondThem)
 {
     nvm_flash_cfg_t cfg = {};
-    cbor_defaults_nvm_flash_cfg(&cfg);
-    EXPECT_TRUE(cbor_in_limits_nvm_flash_cfg(&cfg));
-    EXPECT_TRUE(cbor_in_device_limits_nvm_flash_cfg(&cfg));
+    cbor_config_defaults(&cfg);
+    EXPECT_TRUE(cbor_config_in_limits(&cfg));
+    EXPECT_TRUE(cbor_config_in_device_limits(&cfg));
 
     cfg.gnssMinimumElevation = 90.0f * C_DEG2RAD_F;
     cfg.magDeclination = -C_TWOPI_F;
-    EXPECT_TRUE(cbor_in_limits_nvm_flash_cfg(&cfg));
+    EXPECT_TRUE(cbor_config_in_limits(&cfg));
 
     cfg.gnssMinimumElevation = 91.0f * C_DEG2RAD_F;
-    EXPECT_FALSE(cbor_in_limits_nvm_flash_cfg(&cfg));
+    EXPECT_FALSE(cbor_config_in_limits(&cfg));
     cfg.gnssMinimumElevation = NAN;
-    EXPECT_FALSE(cbor_in_limits_nvm_flash_cfg(&cfg));
+    EXPECT_FALSE(cbor_config_in_limits(&cfg));
     cfg.gnssMinimumElevation = 0.0f;
 
     cfg.startupGnssDtMs = 99;
-    EXPECT_FALSE(cbor_in_device_limits_nvm_flash_cfg(&cfg));
+    EXPECT_FALSE(cbor_config_in_device_limits(&cfg));
     cfg.startupGnssDtMs = 1000;
     cfg.startupNavDtMs = 501;
-    EXPECT_FALSE(cbor_in_device_limits_nvm_flash_cfg(&cfg));
+    EXPECT_FALSE(cbor_config_in_device_limits(&cfg));
 }

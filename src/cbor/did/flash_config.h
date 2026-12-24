@@ -55,6 +55,10 @@ void cbor_flash_config_to_state(cbor_state_t *view, const nvm_flash_cfg_t *src);
 bool cbor_flash_config_fits_state(const cbor_state_t *view);
 bool cbor_flash_config_from_state(nvm_flash_cfg_t *dst, const cbor_state_t *view);
 
+void cbor_config_defaults(nvm_flash_cfg_t *cfg);
+int cbor_config_in_limits(const nvm_flash_cfg_t *cfg);
+int cbor_config_in_device_limits(const nvm_flash_cfg_t *cfg);
+
 #ifdef __cplusplus
 }
 #endif
