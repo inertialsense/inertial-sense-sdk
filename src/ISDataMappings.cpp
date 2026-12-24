@@ -52,6 +52,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "ISDevice.h"
 #include "IS_calibration.h"
 #include "data_sets.h"
+#include "cbor/cbor_registry_members.h"
 #include "util/util.h"
 
 using namespace std;
@@ -1941,83 +1942,64 @@ static void PopulateMapSystemCommand(data_set_t data_set[DID_COUNT], uint32_t di
 static void PopulateMapNvmFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
 {
     DataMapper<nvm_flash_cfg_t> mapper(data_set, did);
-    string str;
-    mapper.AddMember("startupImuOdr", &nvm_flash_cfg_t::startupImuOdr, DATA_TYPE_UINT32, "", "IMU output data rate set on startup (see eImuOdr): 1=2kHz, 2=1kHz, 3=500Hz, 4=250Hz, 5=125Hz, 6=62.5Hz, 7=31.25Hz, 8=15.625Hz, 9=4kHz, 10=8kHz. 0 disables sensor/IMU sampling.");
-    mapper.AddMember("startupNavDtMs", &nvm_flash_cfg_t::startupNavDtMs, DATA_TYPE_UINT32, "ms", "Nav filter (system output data) update period set on startup. 1ms min (1KHz max).");
-    mapper.AddMember("startupGnssDtMs", &nvm_flash_cfg_t::startupGnssDtMs, DATA_TYPE_UINT32, "ms", "GNSS measurement (system input data) update period in milliseconds set on startup. 200ms minimum (5Hz max).");
-    mapper.AddMember("ser0BaudRate", &nvm_flash_cfg_t::ser0BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 0 baud rate");
-    mapper.AddMember("ser1BaudRate", &nvm_flash_cfg_t::ser1BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 1 baud rate");
-    mapper.AddMember("ser2BaudRate", &nvm_flash_cfg_t::ser2BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 2 baud rate");
-    mapper.AddVec3Rpy("insRotation", offsetof(nvm_flash_cfg_t, insRotation), DATA_TYPE_F32, SYM_DEG, "rotation from INS Sensor Frame to Intermediate Output Frame.  Order applied: yaw, pitch, roll.", 0, C_RAD2DEG);
-    mapper.AddVec3Xyz("insOffset", offsetof(nvm_flash_cfg_t, insOffset), DATA_TYPE_F32, "m", "offset from Intermediate Output Frame to INS Output Frame.  INS rotation is applied before this.");
-    mapper.AddVec3Xyz("gnss1AntOffset", offsetof(nvm_flash_cfg_t,gnss1AntOffset), DATA_TYPE_F32, "m", "offset from Sensor Frame origin to GNSS1 antenna.");
-    mapper.AddVec3Xyz("gnss2AntOffset", offsetof(nvm_flash_cfg_t,gnss2AntOffset), DATA_TYPE_F32, "m", "offset from Sensor Frame origin to GNSS2 antenna.");
+    // Descriptions, units and display flags of the members the CBOR registry holds come from applyRegistryMetadata().
+    mapper.AddMember("startupImuOdr", &nvm_flash_cfg_t::startupImuOdr, DATA_TYPE_UINT32);
+    mapper.AddMember("startupNavDtMs", &nvm_flash_cfg_t::startupNavDtMs, DATA_TYPE_UINT32);
+    mapper.AddMember("startupGnssDtMs", &nvm_flash_cfg_t::startupGnssDtMs, DATA_TYPE_UINT32);
+    mapper.AddMember("ser0BaudRate", &nvm_flash_cfg_t::ser0BaudRate, DATA_TYPE_UINT32);
+    mapper.AddMember("ser1BaudRate", &nvm_flash_cfg_t::ser1BaudRate, DATA_TYPE_UINT32);
+    mapper.AddMember("ser2BaudRate", &nvm_flash_cfg_t::ser2BaudRate, DATA_TYPE_UINT32);
+    mapper.AddVec3Rpy("insRotation", offsetof(nvm_flash_cfg_t, insRotation), DATA_TYPE_F32);
+    mapper.AddVec3Xyz("insOffset", offsetof(nvm_flash_cfg_t, insOffset), DATA_TYPE_F32);
+    mapper.AddVec3Xyz("gnss1AntOffset", offsetof(nvm_flash_cfg_t, gnss1AntOffset), DATA_TYPE_F32);
+    mapper.AddVec3Xyz("gnss2AntOffset", offsetof(nvm_flash_cfg_t, gnss2AntOffset), DATA_TYPE_F32);
 
-    mapper.AddMember("gnssTimeSyncPeriodMs", &nvm_flash_cfg_t::gnssTimeSyncPeriodMs, DATA_TYPE_UINT32, "ms", "GNSS time synchronization pulse period.", 0, 1.0);
-    mapper.AddMember("gnssTimeUserDelay", &nvm_flash_cfg_t::gnssTimeUserDelay, DATA_TYPE_F32, "s", "User defined delay for GNSS time.  This parameter can be used to account for GNSS antenna cable delay.", DATA_FLAGS_FIXED_DECIMAL_3, 1.0);
-    mapper.AddMember("gnssMinimumElevation", &nvm_flash_cfg_t::gnssMinimumElevation, DATA_TYPE_F32, SYM_DEG, "GNSS minimum elevation of a satellite above the horizon to be used in the solution.", DATA_FLAGS_FIXED_DECIMAL_1, C_RAD2DEG);
-    mapper.AddMember("gnssSatSigConst", &nvm_flash_cfg_t::gnssSatSigConst, DATA_TYPE_UINT16, "", "GNSS constellations used. 0x0003=GPS, 0x000C=QZSS, 0x0030=Galileo, 0x00C0=Beidou, 0x0300=GLONASS, 0x1000=SBAS (see eGnssSatSigConst)", DATA_FLAGS_DISPLAY_HEX, 1.0).renderExtended = renderGnssSatSigConst;
+    mapper.AddMember("gnssTimeSyncPeriodMs", &nvm_flash_cfg_t::gnssTimeSyncPeriodMs, DATA_TYPE_UINT32);
+    mapper.AddMember("gnssTimeUserDelay", &nvm_flash_cfg_t::gnssTimeUserDelay, DATA_TYPE_F32);
+    mapper.AddMember("gnssMinimumElevation", &nvm_flash_cfg_t::gnssMinimumElevation, DATA_TYPE_F32);
+    mapper.AddMember("gnssSatSigConst", &nvm_flash_cfg_t::gnssSatSigConst, DATA_TYPE_UINT16).renderExtended = renderGnssSatSigConst;
 
-    mapper.AddMember("dynamicModel", &nvm_flash_cfg_t::dynamicModel, DATA_TYPE_UINT8, "", "0:port, 2:stationary, 3:walk, 4:ground vehicle, 5:sea, 6:air<1g, 7:air<2g, 8:air<4g, 9:wrist", 0, 1.0).renderExtended = renderDynamicModel;
-    str = "AutobaudOff [0x1=Ser0, 0x2=Ser1], 0x4=AutoMagRecal, 0x8=DisableMagDecEst, ";
-    str += "0x10=DisableLeds, ";
-    str += "0x100=1AxisMagRecal, ";
-    str += "FusionOff [0x1000=Mag, 0x2000=Baro, 0x4000=GNSS], ";
-    str += "0x10000=enZeroVel, 0x100000=enNavStrobeOutput";
-    mapper.AddMember("sysCfgBits", &nvm_flash_cfg_t::sysCfgBits, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderImxSysCfgBits;
-    str = "(see eRTKConfigBits) [0xedcba](";                // 0x000102
-    str += "a=[POS=0x2,COMP=0x4], ";                        // POS  (a == 0x2)  0x000102
-    str += "baseOut{G1(b=Ubx,c=Rtcm)/G2(d=Ubx,e=Rtcm)=";    // RTCM (c != 0x0)  0x000#00
-    str += "[S0=0x1,S1=0x2,S2=0x4,USB=0x8]})";              // Ser0 (x == 0x1)  0x000100
-    mapper.AddMember("RTKCfgBits", &nvm_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderRTKCfgBits;
-    mapper.AddMember("ioConfig",  &nvm_flash_cfg_t::ioConfig, DATA_TYPE_UINT32, "", "(see enum eIoConfig)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderIoConfig;
-    mapper.AddMember("ioConfig2", &nvm_flash_cfg_t::ioConfig2, DATA_TYPE_UINT8, "", "GNSS2 PPS/Strobe configuration. (see enum eIoConfig2)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderIoConfig2;
-    mapper.AddMember("platformConfig", &nvm_flash_cfg_t::platformConfig, DATA_TYPE_UINT32, "", "Hardware platform (IMX carrier board, i.e. RUG, EVB, IG) configuration bits (see ePlatformConfig)", DATA_FLAGS_DISPLAY_HEX);
-    str =  "Gyr FS (deg/s) 0x7:[0=250, 1=500, 2=1000, 3=2000, 4=4000], ";
-    str += "Acc FS 0x30:[0=2g, 1=4g, 2=8g, 3=16g], ";
-    str += "Gyr DLPF (Hz) 0x0F00:[0=250, 1=184, 2=92, 3=41, 4=20, 5=10, 6=5], ";
-    str += "Acc DLPF (Hz) 0xF000:[0=218, 1=218, 2=99, 3=45, 4=21, 5=10, 6=5], ";
-    mapper.AddMember("sensorConfig", &nvm_flash_cfg_t::sensorConfig, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderSensorConfig;
+    mapper.AddMember("dynamicModel", &nvm_flash_cfg_t::dynamicModel, DATA_TYPE_UINT8).renderExtended = renderDynamicModel;
+    mapper.AddMember("sysCfgBits", &nvm_flash_cfg_t::sysCfgBits, DATA_TYPE_UINT32).renderExtended = renderImxSysCfgBits;
+    mapper.AddMember("RTKCfgBits", &nvm_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32).renderExtended = renderRTKCfgBits;
+    mapper.AddMember("ioConfig", &nvm_flash_cfg_t::ioConfig, DATA_TYPE_UINT32).renderExtended = renderIoConfig;
+    mapper.AddMember("ioConfig2", &nvm_flash_cfg_t::ioConfig2, DATA_TYPE_UINT8).renderExtended = renderIoConfig2;
+    mapper.AddMember("platformConfig", &nvm_flash_cfg_t::platformConfig, DATA_TYPE_UINT32);
+    mapper.AddMember("sensorConfig", &nvm_flash_cfg_t::sensorConfig, DATA_TYPE_UINT32).renderExtended = renderSensorConfig;
 
-    mapper.AddLlaDegM("refLla", offsetof(nvm_flash_cfg_t, refLla), "Reference for north east down (NED) calculations" , "ellipsoid altitude");
-    mapper.AddLlaDegM("lastLla", offsetof(nvm_flash_cfg_t, lastLla), "Last known position (Aids GNSS startup)", "ellipsoid altitude", DATA_FLAGS_READ_ONLY);
-    mapper.AddMember("lastLlaTimeOfWeekMs", &nvm_flash_cfg_t::lastLlaTimeOfWeekMs, DATA_TYPE_UINT32, "ms", "Last LLA update time since Sunday morning");
-    mapper.AddMember("lastLlaWeek", &nvm_flash_cfg_t::lastLlaWeek, DATA_TYPE_UINT32, "week", "Last LLA update Weeks since Jan 6, 1980");
-    mapper.AddMember("lastLlaUpdateDistance", &nvm_flash_cfg_t::lastLlaUpdateDistance, DATA_TYPE_F32, "m", "Distance between current and last LLA that triggers an update of lastLLA)");
-    mapper.AddMember("magDeclination", &nvm_flash_cfg_t::magDeclination, DATA_TYPE_F32,  SYM_DEG, "Magnetic north declination (heading offset from true north)", DATA_FLAGS_FIXED_DECIMAL_2, C_RAD2DEG);
-    mapper.AddMember("magInterferenceThreshold", &nvm_flash_cfg_t::magInterferenceThreshold, DATA_TYPE_F32, "", "Magnetometer interference sensitivity threshold. Typical range is 2-10 (3 default) and 1000 to disable mag interference detection.");
-    mapper.AddMember("magCalibrationQualityThreshold", &nvm_flash_cfg_t::magCalibrationQualityThreshold, DATA_TYPE_F32, "", "Magnetometer calibration quality sensitivity threshold. Typical range is 10-20 (10 default) and 1000 to disable mag calibration quality check, forcing it to be always good.");
-    str = "rotation from INS Sensor Frame to Intermediate Output Frame.  Order applied: heading, pitch, roll.";
-    mapper.AddArray("zeroVelRotation", &nvm_flash_cfg_t::zeroVelRotation, DATA_TYPE_F32, 3, {SYM_DEG}, {"Roll, pitch, yaw " + str}, 0, C_RAD2DEG);
-    str = "offset from Intermediate Output Frame to INS Output Frame.  INS rotation is applied before this.";
-    mapper.AddArray("zeroVelOffset", &nvm_flash_cfg_t::zeroVelOffset, DATA_TYPE_F32, 3, {"m"}, {"X,Y,Z " + str}, 0);
-    mapper.AddMember2("wheelConfig.bits", offsetof(nvm_flash_cfg_t, wheelConfig.bits), DATA_TYPE_UINT32, "", "Wheel encoder config bits: 0x1 enable encoders, 0x2 kinematic constraints", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddArray2("wheelConfig.transform.e_b2w", offsetof(nvm_flash_cfg_t, wheelConfig.transform.e_b2w), DATA_TYPE_F32, 3, {"rad"}, {"Euler angles describing the rotation from imu (body) to the wheel frame (center of the non-steering axle)"}, DATA_FLAGS_FIXED_DECIMAL_2);
-    mapper.AddArray2("wheelConfig.transform.e_b2w_sigma", offsetof(nvm_flash_cfg_t, wheelConfig.transform.e_b2w_sigma), DATA_TYPE_F32, 3, {"rad"}, {"Standard deviation of Euler angles describing the rotation from imu (body) to the wheel frame (center of the non-steering axle)"}, DATA_FLAGS_FIXED_DECIMAL_2);
-    mapper.AddArray2("wheelConfig.transform.t_b2w", offsetof(nvm_flash_cfg_t, wheelConfig.transform.t_b2w), DATA_TYPE_F32, 3, {"m"}, {"Translation from the imu (body) to the wheel frame origin (center of the non-steering axle), expressed in the imu (body) frame"}, DATA_FLAGS_FIXED_DECIMAL_3);
-    mapper.AddArray2("wheelConfig.transform.t_b2w_sigma", offsetof(nvm_flash_cfg_t, wheelConfig.transform.t_b2w_sigma), DATA_TYPE_F32, 3, {"rad"}, {"Standard deviation of translation from the imu (body) to the wheel frame origin (center of the non-steering axle), expressed in the imu (body) frame"}, DATA_FLAGS_FIXED_DECIMAL_3);
-    mapper.AddMember2("wheelConfig.track_width", offsetof(nvm_flash_cfg_t, wheelConfig.track_width), DATA_TYPE_F32, "m", "Distance between the left and right wheels");
-    mapper.AddMember2("wheelConfig.radius", offsetof(nvm_flash_cfg_t, wheelConfig.radius), DATA_TYPE_F32, "m", "Wheel radius");
+    mapper.AddLlaDegM("refLla", offsetof(nvm_flash_cfg_t, refLla));
+    mapper.AddLlaDegM("lastLla", offsetof(nvm_flash_cfg_t, lastLla));
+    mapper.AddMember("lastLlaTimeOfWeekMs", &nvm_flash_cfg_t::lastLlaTimeOfWeekMs, DATA_TYPE_UINT32);
+    mapper.AddMember("lastLlaWeek", &nvm_flash_cfg_t::lastLlaWeek, DATA_TYPE_UINT32);
+    mapper.AddMember("lastLlaUpdateDistance", &nvm_flash_cfg_t::lastLlaUpdateDistance, DATA_TYPE_F32);
+    mapper.AddMember("magDeclination", &nvm_flash_cfg_t::magDeclination, DATA_TYPE_F32);
+    mapper.AddMember("magInterferenceThreshold", &nvm_flash_cfg_t::magInterferenceThreshold, DATA_TYPE_F32);
+    mapper.AddMember("magCalibrationQualityThreshold", &nvm_flash_cfg_t::magCalibrationQualityThreshold, DATA_TYPE_F32);
+    mapper.AddArray("zeroVelRotation", &nvm_flash_cfg_t::zeroVelRotation, DATA_TYPE_F32, 3);
+    mapper.AddArray("zeroVelOffset", &nvm_flash_cfg_t::zeroVelOffset, DATA_TYPE_F32, 3);
+    mapper.AddMember2("wheelConfig.bits", offsetof(nvm_flash_cfg_t, wheelConfig.bits), DATA_TYPE_UINT32);
+    mapper.AddArray2("wheelConfig.transform.e_b2w", offsetof(nvm_flash_cfg_t, wheelConfig.transform.e_b2w), DATA_TYPE_F32, 3);
+    mapper.AddArray2("wheelConfig.transform.e_b2w_sigma", offsetof(nvm_flash_cfg_t, wheelConfig.transform.e_b2w_sigma), DATA_TYPE_F32, 3);
+    mapper.AddArray2("wheelConfig.transform.t_b2w", offsetof(nvm_flash_cfg_t, wheelConfig.transform.t_b2w), DATA_TYPE_F32, 3);
+    mapper.AddArray2("wheelConfig.transform.t_b2w_sigma", offsetof(nvm_flash_cfg_t, wheelConfig.transform.t_b2w_sigma), DATA_TYPE_F32, 3);
+    mapper.AddMember2("wheelConfig.track_width", offsetof(nvm_flash_cfg_t, wheelConfig.track_width), DATA_TYPE_F32);
+    mapper.AddMember2("wheelConfig.radius", offsetof(nvm_flash_cfg_t, wheelConfig.radius), DATA_TYPE_F32);
     mapper.AddMember("debug", &nvm_flash_cfg_t::debug, DATA_TYPE_UINT8);
-    mapper.AddMember("gnssCn0Minimum", &nvm_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ",
-                     "GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in the GNSS receivers' own position solutions (not NovAtel). "
-                     "0 leaves the receivers' own limits.");
-    mapper.AddMember("gnssRtkCn0DynMinOffset", &nvm_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ",
-                     "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only. "
-                     "To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.");
-    mapper.AddMember("imuRejectThreshGyroLow", &nvm_flash_cfg_t::imuRejectThreshGyroLow, DATA_TYPE_UINT8, "", "IMU gyro rejection threshold.");
-    mapper.AddMember("imuRejectThreshGyroHigh", &nvm_flash_cfg_t::imuRejectThreshGyroHigh, DATA_TYPE_UINT8, "", "IMU gyro rejection threshold.");
-    mapper.AddMember("imuShockDetectLatencyMs", &nvm_flash_cfg_t::imuShockDetectLatencyMs, DATA_TYPE_UINT8, "ms", "IMU shock detection latency.  Time used for EKF rewind to prevent shock from influencing EKF estimates.");
-    mapper.AddMember("imuShockRejectLatchMs", &nvm_flash_cfg_t::imuShockRejectLatchMs, DATA_TYPE_UINT8, "ms", "IMU shock rejection latch time.  Time required following detected end of shock to disable shock rejection.");
-    mapper.AddMember("imuShockOptions", &nvm_flash_cfg_t::imuShockOptions, DATA_TYPE_UINT8, "", "IMU shock rejection options (see eImuShockOptions).", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember("imuShockDeltaAccHighThreshold", &nvm_flash_cfg_t::imuShockDeltaAccHighThreshold, DATA_TYPE_UINT8, "m/s^2", "IMU shock detection. Min acceleration difference between the 3 IMUs to detect start of a shock.");
-    mapper.AddMember("imuShockDeltaAccLowThreshold", &nvm_flash_cfg_t::imuShockDeltaAccLowThreshold, DATA_TYPE_UINT8, "m/s^2", "IMU shock detection. Max acceleration difference between the 3 IMUs within the latch time to detect end of a shock.");
-    mapper.AddMember("imuShockDeltaGyroHighThreshold", &nvm_flash_cfg_t::imuShockDeltaGyroHighThreshold, DATA_TYPE_UINT8, "deg/s", "IMU shock detection. Min angular rate difference between the 3 IMUs to detect start of a shock.");
-    mapper.AddMember("imuShockDeltaGyroLowThreshold", &nvm_flash_cfg_t::imuShockDeltaGyroLowThreshold, DATA_TYPE_UINT8, "deg/s", "IMU shock detection. Max angular rate difference between the 3 IMUs within the latch time to detect end of a shock.");
-    mapper.AddMember("deadReckoningTimeout", &nvm_flash_cfg_t::deadReckoningTimeout, DATA_TYPE_UINT8, "s", "Time without any position, velocity, or wheel/kinematic aiding after which the INS drops from NAV to AHRS mode.  0 = never time out.");
+    mapper.AddMember("gnssCn0Minimum", &nvm_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8);
+    mapper.AddMember("gnssRtkCn0DynMinOffset", &nvm_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8);
+    mapper.AddMember("imuRejectThreshGyroLow", &nvm_flash_cfg_t::imuRejectThreshGyroLow, DATA_TYPE_UINT8);
+    mapper.AddMember("imuRejectThreshGyroHigh", &nvm_flash_cfg_t::imuRejectThreshGyroHigh, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockDetectLatencyMs", &nvm_flash_cfg_t::imuShockDetectLatencyMs, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockRejectLatchMs", &nvm_flash_cfg_t::imuShockRejectLatchMs, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockOptions", &nvm_flash_cfg_t::imuShockOptions, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockDeltaAccHighThreshold", &nvm_flash_cfg_t::imuShockDeltaAccHighThreshold, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockDeltaAccLowThreshold", &nvm_flash_cfg_t::imuShockDeltaAccLowThreshold, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockDeltaGyroHighThreshold", &nvm_flash_cfg_t::imuShockDeltaGyroHighThreshold, DATA_TYPE_UINT8);
+    mapper.AddMember("imuShockDeltaGyroLowThreshold", &nvm_flash_cfg_t::imuShockDeltaGyroLowThreshold, DATA_TYPE_UINT8);
+    mapper.AddMember("deadReckoningTimeout", &nvm_flash_cfg_t::deadReckoningTimeout, DATA_TYPE_UINT8);
     mapper.AddMember("reserved1", &nvm_flash_cfg_t::reserved1, DATA_TYPE_UINT8, "", "", DATA_FLAGS_READ_ONLY);
     mapper.AddMember("reserved2", &nvm_flash_cfg_t::reserved2, DATA_TYPE_UINT16, "", "", DATA_FLAGS_READ_ONLY);
-    mapper.AddMember("sensorConfig2", &nvm_flash_cfg_t::sensorConfig2, DATA_TYPE_UINT32, "", "High-g accel FS 0x7:[0=disabled, 1=32g, 2=64g, 3=128g, 4=256g, 7=max], IMU 1-5 disable 0x1F00 (see enum eSensorConfig2)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderSensorConfig2;
+    mapper.AddMember("sensorConfig2", &nvm_flash_cfg_t::sensorConfig2, DATA_TYPE_UINT32).renderExtended = renderSensorConfig2;
     mapper.AddMember("reserved4", &nvm_flash_cfg_t::reserved4, DATA_TYPE_UINT32, "", "", DATA_FLAGS_READ_ONLY);
 
     // Keep at end
@@ -2045,36 +2027,26 @@ static void PopulateMapISEvent(data_set_t data_set[DID_COUNT], uint32_t did)
 static void PopulateMapGpxFlashCfg(data_set_t data_set[DID_COUNT], uint32_t did)
 {
     DataMapper<gpx_flash_cfg_t> mapper(data_set, did);
-    string str;
-    mapper.AddMember("ser0BaudRate", &gpx_flash_cfg_t::ser0BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 0 baud rate");
-    mapper.AddMember("ser1BaudRate", &gpx_flash_cfg_t::ser1BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 1 baud rate");
-    mapper.AddMember("ser2BaudRate", &gpx_flash_cfg_t::ser2BaudRate, DATA_TYPE_UINT32, "bps", "Serial port 2 baud rate");
-    mapper.AddMember("startupGnssDtMs", &gpx_flash_cfg_t::startupGnssDtMs, DATA_TYPE_UINT32, "ms", "GNSS measurement (system input data) update period in milliseconds set on startup. 200ms minimum (5Hz max).");
-    str = " offset from Sensor Frame origin to GNSS1 antenna.";
-    mapper.AddArray("gnss1AntOffset", &gpx_flash_cfg_t::gnss1AntOffset, DATA_TYPE_F32, 3, {"m"}, {"X" + str, "Y" + str, "Z" + str});
-    str = " offset from Sensor Frame origin to GNSS2 antenna.";
-    mapper.AddArray("gnss2AntOffset", &gpx_flash_cfg_t::gnss2AntOffset, DATA_TYPE_F32, 3, {"m"}, {"X" + str, "Y" + str, "Z" + str});
-    mapper.AddMember("gnssSatSigConst", &gpx_flash_cfg_t::gnssSatSigConst, DATA_TYPE_UINT16, "", "GNSS constellations used. 0x0003=GPS, 0x000C=QZSS, 0x0030=Galileo, 0x00C0=Beidou, 0x0300=GLONASS, 0x1000=SBAS (see eGnssSatSigConst)", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderGnssSatSigConst;
-    mapper.AddMember("dynamicModel", &gpx_flash_cfg_t::dynamicModel, DATA_TYPE_UINT8, "", "0:port, 2:stationary, 3:walk, 4:ground vehicle, 5:sea, 6:air<1g, 7:air<2g, 8:air<4g, 9:wrist").renderExtended = renderDynamicModel;
-    mapper.AddMember("debug", &gpx_flash_cfg_t::debug, DATA_TYPE_UINT8, "", "Reserved", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember("gnssTimeSyncPeriodMs", &gpx_flash_cfg_t::gnssTimeSyncPeriodMs, DATA_TYPE_UINT32, "ms", "GNSS time synchronization pulse period.");
-    mapper.AddMember("gnssTimeUserDelay", &gpx_flash_cfg_t::gnssTimeUserDelay, DATA_TYPE_F32, "s", "User defined delay for GNSS time.  This parameter can be used to account for GNSS antenna cable delay.", DATA_FLAGS_FIXED_DECIMAL_3);
-    mapper.AddMember("gnssMinimumElevation", &gpx_flash_cfg_t::gnssMinimumElevation, DATA_TYPE_F32, SYM_DEG, "GNSS minimum elevation of a satellite above the horizon to be used in the solution.", DATA_FLAGS_FIXED_DECIMAL_1, C_RAD2DEG);
-    str = "(see eRTKConfigBits) [0xedcba](";                // 0x000102
-    str += "a=[POS=0x2,COMP=0x4], ";                        // POS  (a == 0x2)  0x000102
-    str += "baseOut{G1(b=Ubx,c=Rtcm)/G2(d=Ubx,e=Rtcm)=";    // RTCM (c != 0x0)  0x000#00
-    str += "[S0=0x1,S1=0x2,S2=0x4,USB=0x8]})";              // Ser0 (x == 0x1)  0x000100
-    mapper.AddMember("RTKCfgBits", &gpx_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32, "", str, DATA_FLAGS_DISPLAY_HEX).renderExtended = renderRTKCfgBits;
-    mapper.AddMember("gnssCn0Minimum", &gpx_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8, "dBHZ",
-                     "GNSS CN0 absolute minimum threshold for signals used in the RTK solution and in the GNSS receivers' own position solutions (not NovAtel). "
-                     "0 leaves the receivers' own limits.");
-    mapper.AddMember("gnssRtkCn0DynMinOffset", &gpx_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8, "dBHZ",
-                     "GNSS CN0 dynamic minimum threshold offset below max CN0 across all satellites. Used to filter signals used in the RTK solution only. "
-                     "To disable, set gnssRtkCn0DynMinOffset to zero and increase gnssCn0Minimum.");
+    // Descriptions, units and display flags of the members the CBOR registry holds come from applyRegistryMetadata().
+    mapper.AddMember("ser0BaudRate", &gpx_flash_cfg_t::ser0BaudRate, DATA_TYPE_UINT32);
+    mapper.AddMember("ser1BaudRate", &gpx_flash_cfg_t::ser1BaudRate, DATA_TYPE_UINT32);
+    mapper.AddMember("ser2BaudRate", &gpx_flash_cfg_t::ser2BaudRate, DATA_TYPE_UINT32);
+    mapper.AddMember("startupGnssDtMs", &gpx_flash_cfg_t::startupGnssDtMs, DATA_TYPE_UINT32);
+    mapper.AddArray("gnss1AntOffset", &gpx_flash_cfg_t::gnss1AntOffset, DATA_TYPE_F32, 3);
+    mapper.AddArray("gnss2AntOffset", &gpx_flash_cfg_t::gnss2AntOffset, DATA_TYPE_F32, 3);
+    mapper.AddMember("gnssSatSigConst", &gpx_flash_cfg_t::gnssSatSigConst, DATA_TYPE_UINT16).renderExtended = renderGnssSatSigConst;
+    mapper.AddMember("dynamicModel", &gpx_flash_cfg_t::dynamicModel, DATA_TYPE_UINT8).renderExtended = renderDynamicModel;
+    mapper.AddMember("debug", &gpx_flash_cfg_t::debug, DATA_TYPE_UINT8);
+    mapper.AddMember("gnssTimeSyncPeriodMs", &gpx_flash_cfg_t::gnssTimeSyncPeriodMs, DATA_TYPE_UINT32);
+    mapper.AddMember("gnssTimeUserDelay", &gpx_flash_cfg_t::gnssTimeUserDelay, DATA_TYPE_F32);
+    mapper.AddMember("gnssMinimumElevation", &gpx_flash_cfg_t::gnssMinimumElevation, DATA_TYPE_F32);
+    mapper.AddMember("RTKCfgBits", &gpx_flash_cfg_t::RTKCfgBits, DATA_TYPE_UINT32).renderExtended = renderRTKCfgBits;
+    mapper.AddMember("gnssCn0Minimum", &gpx_flash_cfg_t::gnssCn0Minimum, DATA_TYPE_UINT8);
+    mapper.AddMember("gnssRtkCn0DynMinOffset", &gpx_flash_cfg_t::gnssRtkCn0DynMinOffset, DATA_TYPE_UINT8);
     mapper.AddArray("reserved1", &gpx_flash_cfg_t::reserved1, DATA_TYPE_UINT8, 2);
-    mapper.AddMember("sysCfgBits", &gpx_flash_cfg_t::sysCfgBits, DATA_TYPE_UINT32, "", "System configuration bits (see eGpxSysConfigBits): 0x1=disable VCC_RF, 0x2=ext aiding latency timing, brownout reset threshold", DATA_FLAGS_DISPLAY_HEX).renderExtended = renderGpxSysCfgBits;
+    mapper.AddMember("sysCfgBits", &gpx_flash_cfg_t::sysCfgBits, DATA_TYPE_UINT32).renderExtended = renderGpxSysCfgBits;
     mapper.AddMember("reserved2", &gpx_flash_cfg_t::reserved2, DATA_TYPE_UINT32);
-    mapper.AddLlaDegM("refLla", offsetof(gpx_flash_cfg_t, refLla), "Reference for north east down (NED) calculations" , "ellipsoid altitude");
+    mapper.AddLlaDegM("refLla", offsetof(gpx_flash_cfg_t, refLla));
 
     // Keep at end
     mapper.AddMember("size", &gpx_flash_cfg_t::size, DATA_TYPE_UINT32, "", "Flash group size. Set to 1 to reset this flash group.");
@@ -2498,63 +2470,64 @@ static void PopulateMapGpxRtosInfo(data_set_t data_set[DID_COUNT], uint32_t did)
 static void PopulateMapCanConfig(data_set_t data_set[DID_COUNT], uint32_t did)
 {
     DataMapper<can_config_t> mapper(data_set, did);
-    
-    mapper.AddMember2("can_period_mult[CID_INS_TIME]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_TIME, DATA_TYPE_UINT16, "", "Period multiplier for INS time");
-    mapper.AddMember2("can_period_mult[CIDINS_STATUS]",             offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_STATUS, DATA_TYPE_UINT16, "", "Perid multiplier for INS status");
-    mapper.AddMember2("can_period_mult[CIDINS_EULER]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_EULER, DATA_TYPE_UINT16, "", "Period multiplier for INS Euler angles");
-    mapper.AddMember2("can_period_mult[CIDINS_QUATN2B]",            offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_QUATN2B, DATA_TYPE_UINT16, "", "Period multiplier for INS quaternion");
-    mapper.AddMember2("can_period_mult[CIDINS_QUATE2B]",            offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_QUATE2B, DATA_TYPE_UINT16, "", "Period multiplier for INS quaternion");
-    mapper.AddMember2("can_period_mult[CIDINS_UVW]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_UVW, DATA_TYPE_UINT16, "", "Period multiplier for INS velocity");
-    mapper.AddMember2("can_period_mult[CIDINS_VE]",                 offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_VE, DATA_TYPE_UINT16, "", "Period multiplier for INS velocity");
-    mapper.AddMember2("can_period_mult[CIDINS_LAT]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_LAT, DATA_TYPE_UINT16, "", "Period multiplier for INS latitude");
-    mapper.AddMember2("can_period_mult[CIDINS_LON]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_LON, DATA_TYPE_UINT16, "", "Period multiplier for INS longitude");
-    mapper.AddMember2("can_period_mult[CIDINS_ALT]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ALT, DATA_TYPE_UINT16, "", "Period multiplier for INS altitude");
-    mapper.AddMember2("can_period_mult[CIDINS_NORTH_EAST]",         offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_NORTH_EAST, DATA_TYPE_UINT16, "", "Period multiplier for INS north east");
-    mapper.AddMember2("can_period_mult[CIDINS_DOWN]",               offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_DOWN, DATA_TYPE_UINT16, "", "Period multiplier for INS down");
-    mapper.AddMember2("can_period_mult[CIDINS_ECEF_X]",             offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_X, DATA_TYPE_UINT16, "", "Period multiplier for INS ECEF X");
-    mapper.AddMember2("can_period_mult[CIDINS_ECEF_Y]",             offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_Y, DATA_TYPE_UINT16, "", "Period multiplier for INS ECEF Y");
-    mapper.AddMember2("can_period_mult[CIDINS_ECEF_Z]",             offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_Z, DATA_TYPE_UINT16, "", "Period multiplier for INS ECEF Z");
-    mapper.AddMember2("can_period_mult[CIDINS_L]",                  offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_MSL, DATA_TYPE_UINT16, "", "Period multiplier for INS MSL");
-    mapper.AddMember2("can_period_mult[CIDPREINT_PX]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_PX, DATA_TYPE_UINT16, "", "Period multiplier for INS preintegrated PX");
-    mapper.AddMember2("can_period_mult[CIDPREINT_QY]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_QY, DATA_TYPE_UINT16, "", "Period multiplier for INS preintegrated QY");
-    mapper.AddMember2("can_period_mult[CIDPREINT_RZ]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_RZ, DATA_TYPE_UINT16, "", "Period multiplier for INS preintegrated RZ");
-    mapper.AddMember2("can_period_mult[CIDDUAL_PX]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_PX, DATA_TYPE_UINT16, "", "Period multiplier for INS dual PX");
-    mapper.AddMember2("can_period_mult[CIDDUAL_QY]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_QY, DATA_TYPE_UINT16, "", "Period multiplier for INS dual QY");
-    mapper.AddMember2("can_period_mult[CIDDUAL_RZ]",                offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_RZ, DATA_TYPE_UINT16, "", "Period multiplier for INS dual RZ");
-    mapper.AddMember2("can_period_mult[CIDGNSS1_POS]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS1_POS, DATA_TYPE_UINT16, "", "Period multiplier for GNSS1 position");
-    mapper.AddMember2("can_period_mult[CIDGNSS2_POS]",              offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS2_POS, DATA_TYPE_UINT16, "", "Period multiplier for GNSS2 position");
-    mapper.AddMember2("can_period_mult[CIDGNSS1_RTK_POS_REL]",      offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS1_RTK_POS_REL, DATA_TYPE_UINT16, "", "Period multiplier for GNSS1 RTK position relative");
-    mapper.AddMember2("can_period_mult[CIDGNSS2_RTK_CMP_REL]",      offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS2_RTK_CMP_REL, DATA_TYPE_UINT16, "", "Period multiplier for GNSS2 RTK compass relative");
-    mapper.AddMember2("can_period_mult[CIDROLL_ROLLRATE]",          offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_ROLL_ROLLRATE, DATA_TYPE_UINT16, "", "Period multiplier for roll rate");
-    mapper.AddMember2("cantransmit_address[CID_INS_TIME]",          offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_TIME, DATA_TYPE_UINT32, "", "Address for INS time", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_STATUS]",        offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_STATUS, DATA_TYPE_UINT32, "", "Address for INS Status", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_EULER]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_EULER, DATA_TYPE_UINT32, "", "Address for INS Euler Angles", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_QUATN2B]",       offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_QUATN2B, DATA_TYPE_UINT32, "", "Address for INS Quaternion", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_QUATE2B]",       offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_QUATE2B, DATA_TYPE_UINT32, "", "Address for INS Quaternion", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_UVW]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_UVW, DATA_TYPE_UINT32, "", "Address for INS Velocity", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_VE]",            offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_VE, DATA_TYPE_UINT32, "", "Address for INS Velocity", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_LAT]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_LAT, DATA_TYPE_UINT32, "", "Address for INS Latitude", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_LON]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_LON, DATA_TYPE_UINT32, "", "Address for INS Longitude", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_ALT]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ALT, DATA_TYPE_UINT32, "", "Address for INS Altitude", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_NORTH_EAST]",    offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_NORTH_EAST, DATA_TYPE_UINT32, "", "Address for INS North/East", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_DOWN]",          offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_DOWN, DATA_TYPE_UINT32, "", "Addres for INS Down", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_X]",        offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_X, DATA_TYPE_UINT32, "", "Address for ECEF X", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_Y]",        offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_Y, DATA_TYPE_UINT32, "", "Address for ECEF Y", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_Z]",        offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_Z, DATA_TYPE_UINT32, "", "Address for ECEF Z", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_INS_MSL]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_MSL, DATA_TYPE_UINT32, "", "Address for Mean Sea Level", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_PREINT_PX]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_PX, DATA_TYPE_UINT32, "", "Address for INS preintegrated IMU PX", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_PREINT_QY]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_QY, DATA_TYPE_UINT32, "", "Address for INS preintegrated IMU QY", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_PREINT_RZ]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_RZ, DATA_TYPE_UINT32, "", "Address for INS preintegrated IMU RZ", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_DUAL_PX]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_PX, DATA_TYPE_UINT32, "", "Address for dual IMU PX", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_DUAL_QY]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_QY, DATA_TYPE_UINT32, "", "Address for INS dual IMU QY", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_DUAL_RZ]",           offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_RZ, DATA_TYPE_UINT32, "", "Address for INS dual IMU RZ", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_GNSS1_POS]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS1_POS, DATA_TYPE_UINT32, "", "Address for GNSS1_POS", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_GNSS2_POS]",         offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS2_POS, DATA_TYPE_UINT32, "", "Address for GNSS2 POS", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_GNSS1_RTK_POS_REL]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS1_RTK_POS_REL, DATA_TYPE_UINT32, "", "Adress for GNSS1 RTK POS REL", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_GNSS2_RTK_CMP_REL]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS2_RTK_CMP_REL, DATA_TYPE_UINT32, "", "Address for GNSS2 RTK CMP REL", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember2("cantransmit_address[CID_ROLL_ROLLRATE]",     offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_ROLL_ROLLRATE, DATA_TYPE_UINT32, "", "Address for Roll Rate", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember("can_setting", &can_config_t::can_setting, DATA_TYPE_UINT16, "", "CAN baud rate and mode (displayed/entered as hex). Bits 14:0 = baud rate in kbps (e.g. 0x01F4 = 500 kbps, see can_baudrate_t). Bit 15 (0x8000) = CAN-FD enable on capable hardware (IMX-6, GPX-1); e.g. 0x81F4 = 500 kbps with FD enabled.", DATA_FLAGS_DISPLAY_HEX);
-    mapper.AddMember("can_receive_address", &can_config_t::can_receive_address, DATA_TYPE_UINT32, "", "CAN Receive Address", DATA_FLAGS_DISPLAY_HEX);
+    // Descriptions, units and display flags of the members the CBOR registry holds come from applyRegistryMetadata().
+
+    mapper.AddMember2("can_period_mult[CID_INS_TIME]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_TIME, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_STATUS]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_STATUS, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_EULER]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_EULER, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_QUATN2B]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_QUATN2B, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_QUATE2B]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_QUATE2B, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_UVW]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_UVW, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_VE]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_VE, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_LAT]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_LAT, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_LON]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_LON, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_ALT]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ALT, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_NORTH_EAST]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_NORTH_EAST, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_DOWN]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_DOWN, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_ECEF_X]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_X, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_ECEF_Y]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_Y, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_ECEF_Z]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_ECEF_Z, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDINS_L]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_INS_MSL, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDPREINT_PX]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_PX, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDPREINT_QY]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_QY, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDPREINT_RZ]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_PREINT_RZ, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDDUAL_PX]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_PX, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDDUAL_QY]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_QY, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDDUAL_RZ]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_DUAL_RZ, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDGNSS1_POS]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS1_POS, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDGNSS2_POS]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS2_POS, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDGNSS1_RTK_POS_REL]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS1_RTK_POS_REL, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDGNSS2_RTK_CMP_REL]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_GNSS2_RTK_CMP_REL, DATA_TYPE_UINT16);
+    mapper.AddMember2("can_period_mult[CIDROLL_ROLLRATE]", offsetof(can_config_t, can_period_mult) + sizeof(uint16_t) * CID_ROLL_ROLLRATE, DATA_TYPE_UINT16);
+    mapper.AddMember2("cantransmit_address[CID_INS_TIME]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_TIME, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_STATUS]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_STATUS, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_EULER]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_EULER, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_QUATN2B]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_QUATN2B, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_QUATE2B]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_QUATE2B, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_UVW]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_UVW, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_VE]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_VE, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_LAT]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_LAT, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_LON]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_LON, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_ALT]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ALT, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_NORTH_EAST]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_NORTH_EAST, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_DOWN]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_DOWN, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_X]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_X, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_Y]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_Y, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_ECEF_Z]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_ECEF_Z, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_INS_MSL]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_INS_MSL, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_PREINT_PX]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_PX, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_PREINT_QY]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_QY, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_PREINT_RZ]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_PREINT_RZ, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_DUAL_PX]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_PX, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_DUAL_QY]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_QY, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_DUAL_RZ]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_DUAL_RZ, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_GNSS1_POS]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS1_POS, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_GNSS2_POS]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS2_POS, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_GNSS1_RTK_POS_REL]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS1_RTK_POS_REL, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_GNSS2_RTK_CMP_REL]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_GNSS2_RTK_CMP_REL, DATA_TYPE_UINT32);
+    mapper.AddMember2("cantransmit_address[CID_ROLL_ROLLRATE]", offsetof(can_config_t, can_transmit_address) + sizeof(uint32_t) * CID_ROLL_ROLLRATE, DATA_TYPE_UINT32);
+    mapper.AddMember("can_setting", &can_config_t::can_setting, DATA_TYPE_UINT16);
+    mapper.AddMember("can_receive_address", &can_config_t::can_receive_address, DATA_TYPE_UINT32);
 }
 
 static void PopulateMapCanFdConfig(data_set_t data_set[DID_COUNT], uint32_t did)
@@ -3053,6 +3026,267 @@ const char* const cISDataMappings::m_dataIdNames[] =
     ""                                  // 131
 };
 
+namespace
+{
+
+/** A field whose value is not in its stored units in a YAML or JSON document that carries no units marker. */
+struct UnmarkedUnit
+{
+    uint32_t did;       //!< data set ID
+    const char* field;  //!< field name
+    double conversion;  //!< factor from the stored value to the document's number
+};
+
+/**
+ * The units of unmarked input: existing YAML and JSON documents and "-set" strings. This table is fixed. A later change to
+ * a field's display units does not change it, so that such input keeps its meaning. A field added later is not listed and
+ * is read in its stored units.
+ */
+const UnmarkedUnit UNMARKED_UNITS[] = {
+    {DID_PIMU, "theta", C_RAD2DEG},
+    {DID_INS_1, "theta", C_RAD2DEG},
+    {DID_SYS_PARAMS, "sensorTruePeriod", 1000000.0},
+    {DID_SYS_SENSORS, "pqr", C_RAD2DEG},
+    {DID_FLASH_CONFIG, "gnssMinimumElevation", C_RAD2DEG},
+    {DID_FLASH_CONFIG, "insRotation", C_RAD2DEG},
+    {DID_FLASH_CONFIG, "magDeclination", C_RAD2DEG},
+    {DID_FLASH_CONFIG, "zeroVelRotation", C_RAD2DEG},
+    {DID_MAG_CAL, "declination", C_RAD2DEG},
+    {DID_IMUS, "I0.pqr", C_RAD2DEG},
+    {DID_IMUS, "I1.pqr", C_RAD2DEG},
+    {DID_IMUS, "I2.pqr", C_RAD2DEG},
+    {DID_IMUS, "I3.pqr", C_RAD2DEG},
+    {DID_IMUS, "I4.pqr", C_RAD2DEG},
+    {DID_GNSS1_RTK_POS_REL, "baseToRoverHeading", C_RAD2DEG},
+    {DID_GNSS1_RTK_POS_REL, "baseToRoverHeadingAcc", C_RAD2DEG},
+    {DID_SENSORS_UCAL, "imu0.pqr", C_RAD2DEG},
+    {DID_SENSORS_UCAL, "imu1.pqr", C_RAD2DEG},
+    {DID_SENSORS_UCAL, "imu2.pqr", C_RAD2DEG},
+    {DID_SENSORS_UCAL, "imu3.pqr", C_RAD2DEG},
+    {DID_SENSORS_UCAL, "imu4.pqr", C_RAD2DEG},
+    {DID_SENSORS_TCAL, "imu0.pqr", C_RAD2DEG},
+    {DID_SENSORS_TCAL, "imu1.pqr", C_RAD2DEG},
+    {DID_SENSORS_TCAL, "imu2.pqr", C_RAD2DEG},
+    {DID_SENSORS_TCAL, "imu3.pqr", C_RAD2DEG},
+    {DID_SENSORS_TCAL, "imu4.pqr", C_RAD2DEG},
+    {DID_SCOMP, "pqr0.k", C_RAD2DEG},
+    {DID_SCOMP, "pqr0.lpfLsb", C_RAD2DEG},
+    {DID_SCOMP, "pqr1.k", C_RAD2DEG},
+    {DID_SCOMP, "pqr1.lpfLsb", C_RAD2DEG},
+    {DID_SCOMP, "pqr2.k", C_RAD2DEG},
+    {DID_SCOMP, "pqr2.lpfLsb", C_RAD2DEG},
+    {DID_SCOMP, "pqr3.k", C_RAD2DEG},
+    {DID_SCOMP, "pqr3.lpfLsb", C_RAD2DEG},
+    {DID_SCOMP, "pqr4.k", C_RAD2DEG},
+    {DID_SCOMP, "pqr4.lpfLsb", C_RAD2DEG},
+    {DID_SCOMP, "referenceImu.pqr", C_RAD2DEG},
+    {DID_SENSORS_MCAL, "imu0.pqr", C_RAD2DEG},
+    {DID_SENSORS_MCAL, "imu1.pqr", C_RAD2DEG},
+    {DID_SENSORS_MCAL, "imu2.pqr", C_RAD2DEG},
+    {DID_SENSORS_MCAL, "imu3.pqr", C_RAD2DEG},
+    {DID_SENSORS_MCAL, "imu4.pqr", C_RAD2DEG},
+    {DID_INL2_STATES, "biasPqr", C_RAD2DEG},
+    {DID_INL2_STATES, "magDec", C_RAD2DEG},
+    {DID_INL2_STATES, "magInc", C_RAD2DEG},
+    {DID_IMUS_UNCAL, "I0.pqr", C_RAD2DEG},
+    {DID_IMUS_UNCAL, "I1.pqr", C_RAD2DEG},
+    {DID_IMUS_UNCAL, "I2.pqr", C_RAD2DEG},
+    {DID_IMUS_UNCAL, "I3.pqr", C_RAD2DEG},
+    {DID_IMUS_UNCAL, "I4.pqr", C_RAD2DEG},
+    {DID_IMU, "pqr", C_RAD2DEG},
+    {DID_INL2_MAG_OBS_INFO, "insHdg", C_RAD2DEG},
+    {DID_INL2_MAG_OBS_INFO, "magHdg", C_RAD2DEG},
+    {DID_INL2_MAG_OBS_INFO, "magHdgOffset", C_RAD2DEG},
+    {DID_INL2_MAG_OBS_INFO, "magInsHdgDelta", C_RAD2DEG},
+    {DID_REFERENCE_PIMU, "theta", C_RAD2DEG},
+    {DID_BIT, "pqr", C_RAD2DEG},
+    {DID_BIT, "pqrSigma", C_RAD2DEG},
+    {DID_BIT, "tcPqrBias", C_RAD2DEG},
+    {DID_BIT, "tcPqrLinearity", C_RAD2DEG},
+    {DID_BIT, "tcPqrSlope", C_RAD2DEG},
+    {DID_INL2_NED_SIGMA, "StdAttNed", C_RAD2DEG},
+    {DID_INL2_NED_SIGMA, "StdGyrBias", C_RAD2DEG},
+    {DID_INL2_NED_SIGMA, "StdMagDeclination", C_RAD2DEG},
+    {DID_WHEEL_ENCODER, "omega_l", C_RAD2DEG},
+    {DID_WHEEL_ENCODER, "omega_r", C_RAD2DEG},
+    {DID_WHEEL_ENCODER, "theta_l", C_RAD2DEG},
+    {DID_WHEEL_ENCODER, "theta_r", C_RAD2DEG},
+    {DID_IMU_MAG, "pqr", C_RAD2DEG},
+    {DID_PIMU_MAG, "theta", C_RAD2DEG},
+    {DID_GNSS2_RTK_CMP_REL, "baseToRoverHeading", C_RAD2DEG},
+    {DID_GNSS2_RTK_CMP_REL, "baseToRoverHeadingAcc", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData0.down.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData0.up.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData1.down.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData1.up.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData2.down.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "calData2.up.yaw", C_RAD2DEG},
+    {DID_INFIELD_CAL, "imu0.pqr", C_RAD2DEG},
+    {DID_INFIELD_CAL, "imu1.pqr", C_RAD2DEG},
+    {DID_INFIELD_CAL, "imu2.pqr", C_RAD2DEG},
+    {DID_INFIELD_CAL, "imu3.pqr", C_RAD2DEG},
+    {DID_INFIELD_CAL, "imu4.pqr", C_RAD2DEG},
+    {DID_REFERENCE_IMU, "pqr", C_RAD2DEG},
+    {DID_IMUS_RAW, "I0.pqr", C_RAD2DEG},
+    {DID_IMUS_RAW, "I1.pqr", C_RAD2DEG},
+    {DID_IMUS_RAW, "I2.pqr", C_RAD2DEG},
+    {DID_IMUS_RAW, "I3.pqr", C_RAD2DEG},
+    {DID_IMUS_RAW, "I4.pqr", C_RAD2DEG},
+    {DID_IMU_RAW, "pqr", C_RAD2DEG},
+    {DID_EXT_AIDING_HEADING, "heading", C_RAD2DEG},
+    {DID_EXT_IMU, "pqr", C_RAD2DEG},
+    {DID_EXT_AIDING_PIMU, "theta", C_RAD2DEG},
+    {DID_GPX_FLASH_CFG, "gnssMinimumElevation", C_RAD2DEG},
+};
+
+/**
+ * @brief The quantity a unit measures, for the units a preference can convert between.
+ * @param units  unit name as the registry writes it
+ * @return "angle" or "angular rate", or an empty string for a unit no preference converts
+ */
+std::string unitQuantity(const std::string& units)
+{
+    if (units == "rad" || units == "deg") return "angle";
+    if (units == "rad/s" || units == "deg/s") return "angular rate";
+    return "";
+}
+
+/**
+ * @brief The factor that converts a stored value to the units it is shown in.
+ * @param from  stored units
+ * @param to    shown units, of the same quantity
+ * @return the factor, 1 when the units are the same
+ */
+double unitConversion(const std::string& from, const std::string& to)
+{
+    if (from == to) return 1.0;
+    bool fromRadians = from.compare(0, 3, "rad") == 0;
+    return fromRadians ? C_RAD2DEG : C_DEG2RAD;
+}
+
+/**
+ * @brief The units a value is shown in when the registry names none: angles and angular rates in degrees.
+ * @param wireUnits  stored units
+ * @return the display units
+ */
+std::string defaultDisplayUnits(const std::string& wireUnits)
+{
+    if (wireUnits == "rad") return "deg";
+    if (wireUnits == "rad/s") return "deg/s";
+    return wireUnits;
+}
+
+/**
+ * @brief The text that labels a unit.
+ * @param units  unit name as the registry writes it
+ * @return the label, which differs from the name only for degrees
+ */
+std::string unitLabel(const std::string& units) { return units == "deg" ? std::string(SYM_DEG) : units; }
+
+/**
+ * @brief The data set IDs the registry describes members of.
+ */
+constexpr uint32_t REGISTRY_DIDS[] = {DID_FLASH_CONFIG, DID_GPX_FLASH_CFG, DID_CAN_CONFIG};
+
+/**
+ * @brief The presentation of a key a struct member holds.
+ * @param key  the key, as the member table names it
+ * @return its metadata, or nullptr if the registry has no such key
+ */
+const cbor_field_meta_t* keyMeta(const cbor_member_key_t& key)
+{
+    const cbor_domain_meta_t* domain = cbor_registry_domain_meta(key.domain);
+    return (domain && key.field < domain->fieldCount) ? &domain->fields[key.field] : nullptr;
+}
+
+/**
+ * @brief Gives one field the description, units, conversion and display flags of the keys it holds.
+ *
+ * A member held by one key, or by one key per element, is presented as its keys are. A member that has text of its own,
+ * such as a packed bit field, is presented with that text instead.
+ *
+ * @param info    the field
+ * @param member  the struct member the field is
+ */
+void applyMemberMetadata(data_info_t& info, const cbor_member_t& member)
+{
+    size_t elements = info.arraySize ? info.arraySize : 1;
+    std::vector<std::string> docs, units;
+    const cbor_field_meta_t* first = nullptr;
+
+    for (size_t e = 0; e < elements; e++)
+    {
+        const cbor_field_meta_t* meta = member.text;
+        if (!meta && member.keyCount) meta = keyMeta(member.keys[e < member.keyCount ? e : member.keyCount - 1u]);
+        if (!meta) return;
+        if (!first) first = meta;
+
+        const cbor_meta_elements_t* each = meta->elements;
+        auto element = [e](const char* const* list, size_t count) { return std::string(list[e < count ? e : count - 1u]); };
+        std::string doc = (each && each->docCount) ? element(each->docs, each->docCount) : std::string(meta->doc ? meta->doc : "");
+        if (each && each->prefixCount) doc = element(each->prefixes, each->prefixCount) + " " + doc;
+        if (each && each->suffixCount) doc += " " + element(each->suffixes, each->suffixCount);
+        docs.push_back(doc);
+        if (each && each->unitCount)
+            units.push_back(element(each->units, each->unitCount));
+        else if (meta->units)
+            units.push_back(meta->units);
+    }
+
+    info.description = docs;
+    if (!units.empty())
+    {
+        info.wireUnits = units.front();
+        info.registryDisplayUnits = first->displayUnits ? first->displayUnits : defaultDisplayUnits(info.wireUnits);
+        info.conversion = unitConversion(info.wireUnits, info.registryDisplayUnits);
+        info.units.clear();
+        for (const std::string& unit : units) info.units.push_back(unitLabel(unit == info.wireUnits ? info.registryDisplayUnits : unit));
+    }
+
+    uint32_t flags = 0;
+    if (first->flags & CBOR_FIELD_HEX) flags |= DATA_FLAGS_DISPLAY_HEX;
+    if (first->flags & CBOR_FIELD_READ_ONLY) flags |= DATA_FLAGS_READ_ONLY;
+    if (first->decimals >= 0) flags |= static_cast<uint32_t>(first->decimals + 1);  // DATA_FLAGS_FIXED_DECIMAL_n is n + 1
+    info.flags = static_cast<eDataFlags>(flags);
+    info.lockUnits = (first->flags & CBOR_FIELD_LOCK_UNITS) != 0;
+}
+
+/**
+ * @brief Presents each field of a data set that holds CBOR keys as those keys are presented. A field that holds none keeps
+ *        what its mapping declares.
+ * @param dataSet  the populated data set
+ * @param did      its data set ID
+ */
+void applyRegistryMetadata(data_set_t& dataSet, uint32_t did)
+{
+    size_t count = 0;
+    const cbor_member_t* members = cbor_registry_members(did, &count);
+
+    for (auto& entry : dataSet.nameToInfo)
+    {
+        data_info_t& info = entry.second;
+        for (size_t i = 0; i < count; i++)
+        {
+            if (members[i].offset != info.offset || members[i].size != info.size) continue;
+            applyMemberMetadata(info, members[i]);
+            break;
+        }
+    }
+}
+
+/**
+ * @brief Shows one field in the given units, or in the registry's units.
+ * @param info       a field whose stored units the registry records, and whose units no lock holds
+ * @param preferred  preferred units of the field's quantity, or an empty string for none
+ */
+void applyUnitPreference(data_info_t& info, const std::string& preferred)
+{
+    std::string shown = preferred.empty() ? info.registryDisplayUnits : preferred;
+    info.conversion = unitConversion(info.wireUnits, shown);
+    for (std::string& label : info.units) label = unitLabel(shown);
+}
+
+}  // namespace
 
 cISDataMappings::cISDataMappings()
 {
@@ -3208,6 +3442,8 @@ cISDataMappings::cISDataMappings()
     {
         PopulateMapTimestampField(m_data_set, did);
     }
+
+    for (uint32_t did : REGISTRY_DIDS) applyRegistryMetadata(m_data_set[did], did);
 }
 
 data_set_t* cISDataMappings::DataSet(uint32_t did)
@@ -3722,6 +3958,109 @@ bool cISDataMappings::VariableToString(eDataType dataType, eDataFlags dataFlags,
     return true;
 }
 
+/**
+ * @brief Shows every angle, or every angular rate, in the given units wherever a field's units are not locked.
+ *
+ * The preference applies to fields whose stored units the CBOR registry records, and overrides the units the registry
+ * names for them; text is formatted and parsed in the preferred units from then on. Fixed decimal places are dropped
+ * where the preference changes a field's units, so that no precision is lost. Call it at startup, before other threads
+ * read the data mappings. YAML and JSON documents are not affected.
+ *
+ * @param units  "rad", "deg", "rad/s" or "deg/s"
+ * @return true if the units can be preferred
+ */
+bool cISDataMappings::SetUnitPreference(const std::string& units)
+{
+    std::string quantity = unitQuantity(units);
+    if (quantity.empty()) return false;
+
+    for (uint32_t did : REGISTRY_DIDS)
+    {
+        for (auto& entry : DataSet(did)->nameToInfo)
+        {
+            data_info_t& info = entry.second;
+            if (info.lockUnits || info.wireUnits.empty() || unitQuantity(info.wireUnits) != quantity) continue;
+            uint32_t decimals = info.flags & DATA_FLAGS_FIXED_DECIMAL_MASK;
+            applyUnitPreference(info, units);
+            if (units != info.registryDisplayUnits && decimals) info.flags = static_cast<eDataFlags>(info.flags & ~DATA_FLAGS_FIXED_DECIMAL_MASK);
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Returns every field to the units and decimal places the CBOR registry gives it.
+ */
+void cISDataMappings::ClearUnitPreferences()
+{
+    for (uint32_t did : REGISTRY_DIDS)
+    {
+        applyRegistryMetadata(*DataSet(did), did);
+    }
+}
+
+/**
+ * @brief Formats a field's stored value, unconverted and at the precision that reads back to the same bits.
+ *
+ * Used for exported documents. Floating-point values take the fewest significant digits that reproduce the value;
+ * other types format as DataToString() does without conversion.
+ *
+ * @param info           metadata of the field
+ * @param hdr            packet header, NULL when datasetBuffer is the whole struct
+ * @param datasetBuffer  the data
+ * @param stringBuffer   receives the text
+ * @param arrayIndex     element of an array field
+ * @return true if success, false if the element is not in the buffer
+ */
+bool cISDataMappings::WireToString(const data_info_t& info, const p_data_hdr_t* hdr, const uint8_t* datasetBuffer, data_mapping_string_t stringBuffer, unsigned int arrayIndex)
+{
+    const uint8_t* ptr = FieldData(info, arrayIndex, hdr, datasetBuffer);
+    if (ptr != NULL && info.type == DATA_TYPE_F32)
+    {
+        float value;
+        memcpy(&value, ptr, sizeof(value));
+        for (int digits = 6; digits <= 9; digits++)
+        {
+            SNPRINTF(stringBuffer, IS_DATA_MAPPING_MAX_STRING_LENGTH, "%.*g", digits, value);
+            if (strtof(stringBuffer, nullptr) == value) break;
+        }
+        return true;
+    }
+    if (ptr != NULL && info.type == DATA_TYPE_F64)
+    {
+        double value;
+        memcpy(&value, ptr, sizeof(value));
+        for (int digits = 15; digits <= 17; digits++)
+        {
+            SNPRINTF(stringBuffer, IS_DATA_MAPPING_MAX_STRING_LENGTH, "%.*g", digits, value);
+            if (strtod(stringBuffer, nullptr) == value) break;
+        }
+        return true;
+    }
+    return DataToString(info, hdr, datasetBuffer, stringBuffer, arrayIndex, false, false);
+}
+
+/**
+ * @brief The metadata to parse a value from input that carries no units marker: the field with its fixed conversion.
+ * @param did   data set ID
+ * @param info  metadata of the field
+ * @return a copy of info whose conversion is the one unmarked input is written in
+ */
+data_info_t cISDataMappings::UnmarkedInputInfo(uint32_t did, const data_info_t& info)
+{
+    data_info_t unmarked = info;
+    unmarked.conversion = 1.0;
+    for (const UnmarkedUnit& unit : UNMARKED_UNITS)
+    {
+        if (unit.did == did && info.name == unit.field)
+        {
+            unmarked.conversion = unit.conversion;
+            break;
+        }
+    }
+    return unmarked;
+}
+
 #if defined(YAML_CPP_API)
 bool cISDataMappings::DataToYaml(int did, const uint8_t* dataPtr, YAML::Node& output)
 {
@@ -3763,7 +4102,7 @@ bool cISDataMappings::DataToYaml(int did, const uint8_t* dataPtr, YAML::Node& ou
             arr.SetStyle(YAML::EmitterStyle::Flow);     // Make array display on one line
             for (unsigned int i = 0; i < info.arraySize; ++i)
             {
-                if (!DataToString(info, nullptr, dataPtr, stringBuffer, i))
+                if (!WireToString(info, nullptr, dataPtr, stringBuffer, i))
                 {
                     return false;
                 }
@@ -3776,7 +4115,7 @@ bool cISDataMappings::DataToYaml(int did, const uint8_t* dataPtr, YAML::Node& ou
         }
         else
         {
-            if (!DataToString(info, nullptr, dataPtr, stringBuffer))
+            if (!WireToString(info, nullptr, dataPtr, stringBuffer))
             {
                 return false;
             }
@@ -3788,6 +4127,7 @@ bool cISDataMappings::DataToYaml(int did, const uint8_t* dataPtr, YAML::Node& ou
     if (map.size() > 0)
     {
         output[didName] = map;
+        output[WIRE_UNITS_KEY] = WIRE_UNITS_VALUE;
         return true;
     }
 
@@ -3810,6 +4150,14 @@ bool cISDataMappings::YamlToData(int did, const YAML::Node& yaml, uint8_t* dataP
         usageVec->clear();
     }
 
+    // A marked document holds stored values; an unmarked one holds the units UnmarkedInputInfo() gives
+    const YAML::Node marker = yaml[WIRE_UNITS_KEY];
+    const bool wireUnits = marker.IsDefined() && !marker.IsNull();
+    if (wireUnits && marker.as<std::string>() != WIRE_UNITS_VALUE)
+    {
+        return false;
+    }
+
     for (const auto& kv : map)
     {
         const std::string name = kv.first.as<std::string>();
@@ -3818,7 +4166,7 @@ bool cISDataMappings::YamlToData(int did, const YAML::Node& yaml, uint8_t* dataP
         auto it = dataSetMap.find(name);
         if (it == dataSetMap.end()) continue;
 
-        const data_info_t& info = it->second;
+        const data_info_t info = wireUnits ? it->second : UnmarkedInputInfo(did, it->second);
 
         if (info.arraySize > 0)
         {
@@ -3830,7 +4178,7 @@ bool cISDataMappings::YamlToData(int did, const YAML::Node& yaml, uint8_t* dataP
                 if (valueNode[i].IsNull()) continue;
                 std::string valStr = valueNode[i].as<std::string>();
                 // std::cout << "Parsing array " << name << "[" << i << "]: " << valStr << std::endl;
-                if (!StringToData(valStr.c_str(), static_cast<int>(valStr.length()), nullptr, dataPtr, info, static_cast<unsigned int>(i)))
+                if (!StringToData(valStr.c_str(), static_cast<int>(valStr.length()), nullptr, dataPtr, info, static_cast<unsigned int>(i), false, !wireUnits))
                 {
                     return false;
                 }
@@ -3845,7 +4193,7 @@ bool cISDataMappings::YamlToData(int did, const YAML::Node& yaml, uint8_t* dataP
         {
             std::string valStr = valueNode.as<std::string>();
             // std::cout << "Parsing " << name << ": " << valStr << std::endl;
-            if (!StringToData(valStr.c_str(), static_cast<int>(valStr.length()), nullptr, dataPtr, info))
+            if (!StringToData(valStr.c_str(), static_cast<int>(valStr.length()), nullptr, dataPtr, info, 0, false, !wireUnits))
             {
                 return false;
             }

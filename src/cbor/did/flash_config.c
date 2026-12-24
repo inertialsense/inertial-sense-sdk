@@ -815,6 +815,58 @@ bool cbor_flash_config_from_state(nvm_flash_cfg_t *dst, const cbor_state_t *view
     return true;
 }
 
+/**
+ * @brief Writes the registry's default of every CONFIG_ key held in nvm_flash_cfg_t.
+ *
+ * A key whose default the firmware computes is written as zero; the firmware sets it afterwards.
+ *
+ * @param cfg  the struct, zeroed by the caller
+ */
+void cbor_config_defaults(nvm_flash_cfg_t *cfg)
+{
+    (void)cbor_flash_config_from_config_system(cfg, &g_cborDefaults_CONFIG_SYSTEM);
+    (void)cbor_flash_config_from_config_ins(cfg, &g_cborDefaults_CONFIG_INS);
+    (void)cbor_flash_config_from_config_mag(cfg, &g_cborDefaults_CONFIG_MAG);
+    (void)cbor_flash_config_from_config_ground_vehicle(cfg, &g_cborDefaults_CONFIG_GROUND_VEHICLE);
+    (void)cbor_flash_config_from_config_ports(cfg, &g_cborDefaults_CONFIG_PORTS);
+    (void)cbor_flash_config_from_config_sensors(cfg, &g_cborDefaults_CONFIG_SENSORS);
+    (void)cbor_flash_config_from_config_io(cfg, &g_cborDefaults_CONFIG_IO);
+    (void)cbor_flash_config_from_config_gnss(cfg, &g_cborDefaults_CONFIG_GNSS);
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in nvm_flash_cfg_t that apply to every build.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_in_limits(const nvm_flash_cfg_t *cfg)
+{
+    if (!((cfg->magInterferenceThreshold >= 2.0f))) return 0;    /* CONFIG_MAG.interferenceThreshold */
+    if (!((cfg->magCalibrationQualityThreshold >= 2.0f))) return 0;    /* CONFIG_MAG.calQualityThreshold */
+    if (!((cfg->magDeclination >= -6.2831855f) && (cfg->magDeclination <= 6.2831855f))) return 0;    /* CONFIG_MAG.declination.valueRad */
+    if (!((cfg->wheelConfig.transform.e_b2w_sigma[0] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.rotationSigma */
+    if (!((cfg->wheelConfig.transform.e_b2w_sigma[1] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.rotationSigma */
+    if (!((cfg->wheelConfig.transform.e_b2w_sigma[2] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.rotationSigma */
+    if (!((cfg->wheelConfig.transform.t_b2w_sigma[0] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.translationSigma */
+    if (!((cfg->wheelConfig.transform.t_b2w_sigma[1] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.translationSigma */
+    if (!((cfg->wheelConfig.transform.t_b2w_sigma[2] > 0.0f))) return 0;    /* CONFIG_GROUND_VEHICLE.transform.translationSigma */
+    if (!((cfg->gnssTimeSyncPeriodMs >= 1))) return 0;    /* CONFIG_GNSS.timeSync.periodMs */
+    if (!((cfg->gnssMinimumElevation >= 0.0f) && (cfg->gnssMinimumElevation <= 1.5707964f))) return 0;    /* CONFIG_GNSS.Receivers.minElevation */
+    return 1;
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in nvm_flash_cfg_t that apply to device builds.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_in_device_limits(const nvm_flash_cfg_t *cfg)
+{
+    if (!((cfg->startupNavDtMs <= 500))) return 0;    /* CONFIG_SYSTEM.navPeriodMs */
+    if (!((cfg->startupGnssDtMs >= 100) && (cfg->startupGnssDtMs <= 1000))) return 0;    /* CONFIG_GNSS.periodMs */
+    return 1;
+}
+
 /* Compile-time checks of every source the registry names */
 _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->startupNavDtMs, uint32_t: 1, default: 0), "CONFIG_SYSTEM.navPeriodMs: type differs from its member");
 _Static_assert(_Generic(((nvm_flash_cfg_t *)0)->startupImuOdr, uint32_t: 1, default: 0), "CONFIG_SYSTEM.imuOdr: type differs from its member");
