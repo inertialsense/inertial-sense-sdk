@@ -1775,6 +1775,14 @@ bool ISDevice::refreshBit(bit_t& bitInfo, uint32_t timeoutMs) {
     return false;
 }
 
+bool ISDevice::firmwareKeepsOtpSerial() const {
+    constexpr uint8_t OTP_SERIAL_KEPT_FW_MAJOR = 3;
+    constexpr uint8_t OTP_SERIAL_KEPT_FW_MINOR = 2;
+
+    if (devInfo.firmwareVer[0] != OTP_SERIAL_KEPT_FW_MAJOR) return devInfo.firmwareVer[0] > OTP_SERIAL_KEPT_FW_MAJOR;
+    return devInfo.firmwareVer[1] >= OTP_SERIAL_KEPT_FW_MINOR;
+}
+
 ISDevice::ManfPlatformResult ISDevice::setManufacturingPlatformType(int32_t platformType, uint32_t unlockKey, bool preflightOnly, uint32_t timeoutMs) {
     static_assert(offsetof(manufacturing_info_t, platformType) == offsetof(manufacturing_info_t, key) + sizeof(uint32_t),
                   "the platform-type write sends key and platformType as one contiguous 8-byte block");
@@ -1782,6 +1790,8 @@ ISDevice::ManfPlatformResult ISDevice::setManufacturingPlatformType(int32_t plat
     std::lock_guard<std::recursive_mutex> lock(portMutex);
     if (!isConnected() || (devInfo.hdwRunState == HDW_STATE_BOOTLOADER))
         return MANF_PLATFORM__NOT_CONNECTED;
+
+    if (!firmwareKeepsOtpSerial()) return MANF_PLATFORM__FIRMWARE_TOO_OLD;
 
     if ((platformType < 0) || (platformType >= PLATFORM_CFG_TYPE_COUNT))
         return MANF_PLATFORM__INVALID_PLATFORM;
@@ -1858,6 +1868,8 @@ const char* ISDevice::manfPlatformResultString(ManfPlatformResult result) {
         case MANF_PLATFORM__ALREADY_SET:            return "OTP already holds this platform type; nothing written";
         case MANF_PLATFORM__PREFLIGHT_OK:           return "all preconditions met; nothing written (preflight)";
         case MANF_PLATFORM__NOT_CONNECTED:          return "device not connected, or in bootloader mode";
+        case MANF_PLATFORM__FIRMWARE_TOO_OLD:
+            return "firmware older than 3.2 would change the serial number; update it first";
         case MANF_PLATFORM__INVALID_PLATFORM:       return "platform type out of range";
         case MANF_PLATFORM__NO_MANF_INFO:           return "no reply to DID_MANUFACTURING_INFO request";
         case MANF_PLATFORM__REQUIREMENTS_NOT_MET:   return "OTP lot number, hardware id or date is invalid; device would reject the write";
