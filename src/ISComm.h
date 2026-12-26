@@ -1341,13 +1341,6 @@ uint16_t is_comm_fletcher16(uint16_t cksum_init, const void* data, uint32_t size
  */
 uint16_t is_comm_xor16(uint16_t cksum_init, const void* data, uint32_t size);
 
-/**
- * @brief crc_ccitt - Calculate the CRC-CCITT checksum for a given data buffer. Used for Septentrio SBF packets. 0 seed 
- * 
- * @param data 
- * @param length 
- * @return uint16_t crc_ccitt checksum
- */
 uint16_t crc_ccitt(const uint8_t *data, size_t length);
 
 #define is_comm_isb_checksum16  is_comm_fletcher16  //!< Checksum algorithm used for ISB packets (currently Fletcher-16)
