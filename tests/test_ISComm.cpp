@@ -2515,3 +2515,44 @@ TEST(ISComm, GetDataListEncoderRejectsAnEmptyOrOversizeList)
     EXPECT_EQ(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, nullptr, 1), -1);
     EXPECT_GT(is_comm_get_data_list_to_buf(buf, sizeof(buf), &comm, gets, GET_DATA_MAX_REQUESTS), 0);
 }
+
+/**
+ * crc_ccitt() returns the published check value of CRC-16/XMODEM, the CRC of SBF blocks, for "123456789", and 0 for no data.
+ */
+TEST(ISComm, CrcCcittMatchesThePublishedCheckValue)
+{
+    const uint8_t check[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+    EXPECT_EQ(crc_ccitt(check, sizeof(check)), 0x31C3);
+    EXPECT_EQ(crc_ccitt(check, 0), 0);
+}
+
+/**
+ * crc_ccitt() equals a bit-by-bit division by the polynomial 0x1021 for every single byte, which covers each table entry, and for
+ * blocks of every length up to 300 bytes and of MAX_MSG_SIZE_SBF bytes.
+ */
+TEST(ISComm, CrcCcittMatchesTheBitwiseDefinition)
+{
+    auto bitwise = [](const uint8_t* data, size_t length) {
+        uint16_t crc = 0;
+        for (size_t i = 0; i < length; i++)
+        {
+            crc ^= (uint16_t)(data[i] << 8);
+            for (int bit = 0; bit < 8; bit++)
+                crc = (uint16_t)((crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1));
+        }
+        return crc;
+    };
+
+    for (int value = 0; value < 256; value++)
+    {
+        const uint8_t byte = (uint8_t)value;
+        ASSERT_EQ(crc_ccitt(&byte, 1), bitwise(&byte, 1)) << "byte " << value;
+    }
+
+    std::vector<uint8_t> block(MAX_MSG_SIZE_SBF);
+    for (size_t i = 0; i < block.size(); i++)
+        block[i] = (uint8_t)(i * 167 + (i >> 8));
+    for (size_t length = 0; length <= 300; length++)
+        ASSERT_EQ(crc_ccitt(block.data(), length), bitwise(block.data(), length)) << "length " << length;
+    EXPECT_EQ(crc_ccitt(block.data(), block.size()), bitwise(block.data(), block.size()));
+}
