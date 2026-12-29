@@ -873,6 +873,11 @@ static bool cltool_setupCommunications(InertialSense& inertialSenseInterface)
             ISDevice::ManfPlatformResult result = device->setManufacturingPlatformType(g_commandLineOptions.platformType, manfKey, preflight);
             const manufacturing_info_t& manf = device->manfInfo;
             printf("SN%u: %s\n", device->devInfo.serialNumber, ISDevice::manfPlatformResultString(result));
+            if (result == ISDevice::MANF_PLATFORM__FIRMWARE_TOO_OLD) {  // Refused before the OTP record is read, so report the version that caused it
+                printf("    Firmware: %u.%u.%u\n", device->devInfo.firmwareVer[0], device->devInfo.firmwareVer[1], device->devInfo.firmwareVer[2]);
+                allOk = false;
+                continue;
+            }
             printf("    OTP: platformType %d, write count %u, hardwareId 0x%04X, lot %u\n",
                    manf.platformType, manf.key, manf.hardwareId, manf.lotNumber);
             const bool bitRead = (result >= ISDevice::MANF_PLATFORM__WRITTEN && result != ISDevice::MANF_PLATFORM__ALREADY_SET) ||
