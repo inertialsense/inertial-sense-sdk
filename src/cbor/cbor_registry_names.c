@@ -249,6 +249,7 @@ static const cbor_registry_name_t s_enum_msg_type[] = {
     { 1, "DATA" },
     { 2, "GET" },
     { 3, "SUBSCRIBE" },
+    { 4, "GET_DEFAULTS" },
 };
 static const cbor_registry_name_t s_enum_msg_type_flag[] = {
     { 128, "REPLY" },
