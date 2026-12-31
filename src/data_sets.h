@@ -3737,14 +3737,14 @@ typedef struct PACKED
     float      var[3];       //!< observation variance, per axis, in NED (m^2).  Must be non-zero or the observation is discarded.
 } ext_aiding_pos_t;
 
-/** @brief (DID_EXT_AIDING_VEL) External aiding velocity observation, supplied by a host or external sensor as an input to the INS/EKF. Velocity is in the frame selected by status; var is expected in NED. */
+/** @brief (DID_EXT_AIDING_VEL) External aiding velocity observation, supplied by a host or external sensor as an input to the INS/EKF. Velocity is in the frame selected by status; var is expected in body axes when that frame is Body, and in NED otherwise. */
 typedef struct PACKED
 {
     uint32_t   timeMs;       //!< (ms) When the measurement was taken: GNSS time of week, or its age when the IMX receives it, as selected by the status time bits (see eExtAidingStatus)
     uint32_t   status;       //!< Frame of measurement, 1=ECEF, 2=NED, 3=Body, plus time interpretation of timeMs (see eExtAidingStatus). Any other frame is discarded.
     float      vel[3];       //!< velocity {vx,vy,vz} (m/s)
     float      offset[3];    //!< point of measurement relative to IMU origin in IMU/body frame {x,y,z} (m)
-    float      var[3];       //!< observation variance, per axis, in NED (m^2/s^2).  Must be non-zero or the observation is discarded.
+    float      var[3];       //!< observation variance, per axis (m^2/s^2), in body axes for frame 3=Body and in NED for 1=ECEF and 2=NED.  Must be non-zero or the observation is discarded.
 } ext_aiding_vel_t;
 
 /** @brief Type of scalar speed carried by ext_aiding_speed_t.status (DID_EXT_AIDING_SPEED), held in the low nibble. Note 0 is not a valid type. */
