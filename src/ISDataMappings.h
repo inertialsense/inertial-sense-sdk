@@ -7,13 +7,13 @@
  *        round-tripping) built on top of it.
  *
  * @author Inertial Sense, Inc.
- * @copyright Copyright (c) 2014-2025 Inertial Sense, Inc. All rights reserved.
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
  */
 
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -136,6 +136,9 @@ struct data_info_t
             [](const data_info_t& info, std::any val, int arrayIdx, int flags) -> std::string { (void)info; (void)val; (void)arrayIdx; (void)flags; return ""; };
     RenderFunction renderExtended =             //!< A function to render a value to string using advanced logic and formatting - this may include newlines, html formatting, etc. can be used for tooltips, and useful for bitmasks, etc and other advanced formatting
             [](const data_info_t& info, std::any val, int arrayIdx, int flags) -> std::string { (void)info; (void)val; (void)arrayIdx; (void)flags; return ""; };
+    std::string wireUnits;             //!< Units of the stored value, empty when the registry records none: what a unit preference converts from
+    std::string registryDisplayUnits;  //!< Units the registry presents the value in, used when no preference applies
+    bool lockUnits = false;            //!< A unit preference does not apply to this field
 };
 
 /**
@@ -815,6 +818,14 @@ public:
     * @return the current field name, or name unchanged when it is not a former name
     */
     static std::string CurrentFieldName(uint32_t did, const std::string& name);
+
+    static constexpr const char* WIRE_UNITS_KEY = "isUnits";  //!< Key that marks an exported YAML or JSON document with the units of its values
+    static constexpr const char* WIRE_UNITS_VALUE = "wire";   //!< Its value: the numbers are in the units the device stores
+
+    static bool SetUnitPreference(const std::string& units);
+    static void ClearUnitPreferences();
+    static bool WireToString(const data_info_t& info, const p_data_hdr_t* hdr, const uint8_t* datasetBuffer, data_mapping_string_t stringBuffer, unsigned int arrayIndex = 0);
+    static data_info_t UnmarkedInputInfo(uint32_t did, const data_info_t& info);
 
     /**
     * Get map pointer for a data id

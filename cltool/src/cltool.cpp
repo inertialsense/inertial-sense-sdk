@@ -254,6 +254,12 @@ bool read_get_set_argument(std::string s, YAML::Node &node)
         std::string key = topLevel.first.as<std::string>();
         const YAML::Node& value = topLevel.second;
 
+        if (key == cISDataMappings::WIRE_UNITS_KEY)
+        {  // The marker of -get output passed back to -set: it applies to the whole argument
+            newNode[key] = value;
+            continue;
+        }
+
         stream_did_t dataset = {};
         eDataIDs did = cISDataMappings::Did(key);
 
@@ -1537,10 +1543,12 @@ void cltool_outputUsage()
 	cout << "OPTIONS (Messages)" << endl;
     cout << "    -get <DID1>,<DID2>,...                  " << boldOff << " Return values of dataset(s). DID may be a name or number." << endlbOn;
     cout << "    -get \"{<DID>: {<FIELD1>,<FIELD2>,...}}\" " << boldOff << " Return values of dataset(s). DID may be a name or number. YAML input format." << endlbOn;
+    cout << "                                            " << boldOff << " Values print in stored units (angles in radians), with the line isUnits: wire." << endlbOn;
     cout << "                                            " << boldOff << " Examples: -get 1,4,12,DID_GNSS1_POS" << endlbOn;
     cout << "                                            " << boldOff << "           -get \"{DID_INS_1,DID_GNSS1_POS}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -get \"{DID_INS_1: {insStatus, theta}, DID_INS_2: {qn2b}}\"" << endlbOn;
     cout << "    -set \"{<DID>: {<FIELD1>: <VALUE>, ...}}\"" << boldOff << " Set values of dataset(s). DID may be a number or name. YAML input format." << endlbOn;
+    cout << "                                            " << boldOff << " Angles are in degrees. With isUnits: wire in the argument, as -get prints, values are in stored units." << endlbOn;
     cout << "                                            " << boldOff << " Examples: -set \"{DID_FLASH_CONFIG: {gnss1AntOffset: [0.8, 0.0, 1.2]}}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -set \"{DID_FLASH_CONFIG: {gnss1AntOffset[2]: 1.2}}\"" << endlbOn;
     cout << "                                            " << boldOff << "           -set \"{12: {ioConfig: 0x1a2b012c, ser2BaudRate: 921600}}\"" << endlbOn;

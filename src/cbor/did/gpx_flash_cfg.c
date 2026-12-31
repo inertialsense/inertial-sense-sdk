@@ -274,6 +274,43 @@ bool cbor_gpx_flash_cfg_from_config_gnss(gpx_flash_cfg_t *dst, const cbor_config
     return true;
 }
 
+/**
+ * @brief Writes the registry's default of every CONFIG_ key held in gpx_flash_cfg_t.
+ *
+ * A key whose default the firmware computes is written as zero; the firmware sets it afterwards.
+ *
+ * @param cfg  the struct, zeroed by the caller
+ */
+void cbor_config_gpx_defaults(gpx_flash_cfg_t *cfg)
+{
+    (void)cbor_gpx_flash_cfg_from_config_system(cfg, &g_cborDefaults_CONFIG_SYSTEM);
+    (void)cbor_gpx_flash_cfg_from_config_ports(cfg, &g_cborDefaults_CONFIG_PORTS);
+    (void)cbor_gpx_flash_cfg_from_config_gnss(cfg, &g_cborDefaults_CONFIG_GNSS);
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in gpx_flash_cfg_t that apply to every build.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_gpx_in_limits(const gpx_flash_cfg_t *cfg)
+{
+    if (!((cfg->gnssTimeSyncPeriodMs >= 1))) return 0;    /* CONFIG_GNSS.timeSync.periodMs */
+    if (!((cfg->gnssMinimumElevation >= 0.0f) && (cfg->gnssMinimumElevation <= 1.5707964f))) return 0;    /* CONFIG_GNSS.Receivers.minElevation */
+    return 1;
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in gpx_flash_cfg_t that apply to device builds.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_gpx_in_device_limits(const gpx_flash_cfg_t *cfg)
+{
+    if (!((cfg->startupGnssDtMs >= 100) && (cfg->startupGnssDtMs <= 1000))) return 0;    /* CONFIG_GNSS.periodMs */
+    return 1;
+}
+
 /* Compile-time checks of every source the registry names */
 _Static_assert(((uint32_t)(GPX_SYS_CFG_BITS_BOR_THRESHOLD_MASK)) != 0u, "CONFIG_SYSTEM.brownOutLevel: mask is zero");
 _Static_assert(sizeof(((gpx_flash_cfg_t *)0)->sysCfgBits) <= 4, "CONFIG_SYSTEM.brownOutLevel: a mask needs an integer member of at most 32 bits");

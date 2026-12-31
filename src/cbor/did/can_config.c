@@ -177,6 +177,40 @@ bool cbor_can_config_from_config_can(can_config_t *dst, const cbor_config_can_t 
     return true;
 }
 
+/**
+ * @brief Writes the registry's default of every CONFIG_ key held in can_config_t.
+ *
+ * A key whose default the firmware computes is written as zero; the firmware sets it afterwards.
+ *
+ * @param cfg  the struct, zeroed by the caller
+ */
+void cbor_config_can_defaults(can_config_t *cfg)
+{
+    (void)cbor_can_config_from_config_can(cfg, &g_cborDefaults_CONFIG_CAN);
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in can_config_t that apply to every build.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_can_in_limits(const can_config_t *cfg)
+{
+    (void)cfg;
+    return 1;
+}
+
+/**
+ * @brief Checks the fixed limits of the keys held in can_config_t that apply to device builds.
+ * @param cfg  the struct to check
+ * @return 1 when every limited value is within its limits, else 0
+ */
+int cbor_config_can_in_device_limits(const can_config_t *cfg)
+{
+    (void)cfg;
+    return 1;
+}
+
 /* Compile-time checks of every source the registry names */
 _Static_assert(((uint32_t)(CAN_BAUDRATE_KBPS_MASK)) != 0u, "CONFIG_CAN.bitRateKbps: mask is zero");
 _Static_assert(sizeof(((can_config_t *)0)->can_setting) <= 4, "CONFIG_CAN.bitRateKbps: a mask needs an integer member of at most 32 bits");

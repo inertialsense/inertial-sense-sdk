@@ -453,7 +453,7 @@ string cLogStats::FormatFlashConfigDiffSection(uint32_t did, const char* label)
 
                 if (memcmp(cache.data.data() + elemOffset, defaultBuf.data() + elemOffset, elemSize) != 0)
                 {
-                    if (cISDataMappings::DataToString(info, nullptr, cache.data.data(), stringBuffer, i))
+                    if (cISDataMappings::DataToString(info, nullptr, cache.data.data(), stringBuffer, i, false, false))
                     {
                         diffFields << info.name << "[" << i << "] = " << stringBuffer << endl;
                         diffCount++;
@@ -468,7 +468,7 @@ string cLogStats::FormatFlashConfigDiffSection(uint32_t did, const char* label)
 
             if (memcmp(cache.data.data() + offset, defaultBuf.data() + offset, elemSize) != 0)
             {
-                if (cISDataMappings::DataToString(info, nullptr, cache.data.data(), stringBuffer))
+                if (cISDataMappings::DataToString(info, nullptr, cache.data.data(), stringBuffer, 0, false, false))
                 {
                     diffFields << info.name << " = " << stringBuffer << endl;
                     diffCount++;

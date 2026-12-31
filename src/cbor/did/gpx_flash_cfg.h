@@ -31,6 +31,10 @@ void cbor_gpx_flash_cfg_to_config_gnss(cbor_config_gnss_t *view, const gpx_flash
 bool cbor_gpx_flash_cfg_fits_config_gnss(const cbor_config_gnss_t *view);
 bool cbor_gpx_flash_cfg_from_config_gnss(gpx_flash_cfg_t *dst, const cbor_config_gnss_t *view);
 
+void cbor_config_gpx_defaults(gpx_flash_cfg_t *cfg);
+int cbor_config_gpx_in_limits(const gpx_flash_cfg_t *cfg);
+int cbor_config_gpx_in_device_limits(const gpx_flash_cfg_t *cfg);
+
 #ifdef __cplusplus
 }
 #endif

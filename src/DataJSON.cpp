@@ -1,7 +1,16 @@
+/**
+ * @file DataJSON.cpp
+ * @brief Converts data sets to and from the one-record-per-line JSON of the SDK's JSON logs, field by field through
+ *        cISDataMappings.
+ *
+ * @author Walt Johnson on 2018-08-24
+ * @copyright Copyright (c) 2014-2026 Inertial Sense, Inc. All rights reserved.
+ */
+
 /*
 MIT LICENSE
 
-Copyright (c) 2014-2025 Inertial Sense, Inc. - http://inertialsense.com
+Copyright (c) 2014-2026 Inertial Sense, Inc. - http://inertialsense.com
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions :
 
@@ -78,6 +87,9 @@ bool cDataJSON::StringJSONToData(string& s, p_data_hdr_t& hdr, uint8_t* buf, uin
         return false;
     }
     hdr.size = cISDataMappings::DataSize(hdr.id);
+    // A marked record holds stored values; an unmarked one holds the units UnmarkedInputInfo() gives
+    const std::string marker = std::string("\"") + cISDataMappings::WIRE_UNITS_KEY + "\":\"" + cISDataMappings::WIRE_UNITS_VALUE + "\"";
+    const bool wireUnits = s.find(marker) != string::npos;
     char c;
     char pc = 0;
     map_name_to_info_t::const_iterator offset;
@@ -118,9 +130,13 @@ bool cDataJSON::StringJSONToData(string& s, p_data_hdr_t& hdr, uint8_t* buf, uin
             {
                 offset = offsetMap->find(cISDataMappings::CurrentFieldName(hdr.id, fieldName));
                 string json = s.substr(fieldStart, i - fieldStart);
-                if (offset != offsetMap->end() && !cISDataMappings::StringToData(json.c_str(), (int)json.size(), &hdr, buf, offset->second, true))
+                if (offset != offsetMap->end())
                 {
-                    return false;
+                    const data_info_t info = wireUnits ? offset->second : cISDataMappings::UnmarkedInputInfo(hdr.id, offset->second);
+                    if (!cISDataMappings::StringToData(json.c_str(), (int)json.size(), &hdr, buf, info, true, false, !wireUnits))
+                    {
+                        return false;
+                    }
                 }
             }
             fieldName.clear();
@@ -163,9 +179,11 @@ bool cDataJSON::DataToStringJSON(const p_data_hdr_t& hdr, const uint8_t* buf, st
 
     SNPRINTF(tmp, sizeof(tmp), "{\"id\":%d", (int)hdr.id);
     json.append(tmp);
+    SNPRINTF(tmp, sizeof(tmp), ",\"%s\":\"%s\"", cISDataMappings::WIRE_UNITS_KEY, cISDataMappings::WIRE_UNITS_VALUE);
+    json.append(tmp);
     for (map_name_to_info_t::const_iterator offset = offsetMap->begin(); offset != offsetMap->end(); offset++)
     {
-        cISDataMappings::DataToString(offset->second, &hdrCopy, bufPtr, tmp, true);
+        cISDataMappings::WireToString(offset->second, &hdrCopy, bufPtr, tmp, true);
         json.append(1, ',');
         json.append(1, '"');
         json.append(offset->second.name);
